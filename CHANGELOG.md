@@ -6,6 +6,13 @@ All notable changes to `jpeg-skryba` are written here. The format follows
 surface (`jpeg-skryba` and `jpeg-skryba/min`), a patch never does. Dates are the publication dates on the npm
 registry (UTC).
 
+## [Unreleased]
+
+### Changed
+
+- A progressive picture reads each block's shape while it dequantizes it, in one pass instead of two: its output
+  phase is faster, its output byte-identical.
+
 ## [0.2.0] - 2026-12-02
 
 Faster decoding, output unchanged: every decoded picture is byte-identical to 0.1.0's, at native and reduced size,
