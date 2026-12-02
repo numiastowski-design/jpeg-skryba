@@ -6,21 +6,23 @@
  *  Speed: the bytes are loaded ahead into a window of up to 32 bits, so a Huffman code is found by one table lookup
  *  (`huffman.ts`) rather than bit by bit. What a caller sees is what a reader taking one byte at a time would show:
  *  a marker is refused only when one of its bits is asked for, and `offset` counts a byte once its first bit is read.
+ *  Its state is open to the one loop that holds it in local variables over a run of blocks and gives it back
+ *  (`sequential-block.ts`, `restore`); nothing else writes it.
  *  NOT here: the Huffman codes (`huffman.ts`), the restart markers (`scan-loop.ts`). */
 
 import { JpegDataError } from "./errors";
 
 export class EntropyReader {
   /** The window: its `count` low bits are the bits loaded and not read yet, the oldest highest. */
-  private window = 0;
-  private count = 0;
+  window = 0;
+  count = 0;
   /** The next byte to load into the window. */
-  private next: number;
+  next: number;
   /** Whether the next byte is a marker: nothing more is loaded, and a read past the window is refused. */
-  private blocked = false;
+  blocked = false;
 
   constructor(
-    private readonly data: Uint8Array,
+    readonly data: Uint8Array,
     offset: number,
   ) {
     this.next = offset;
@@ -42,6 +44,14 @@ export class EntropyReader {
     this.window = 0;
     this.count = 0;
     this.blocked = false;
+  }
+
+  /** Takes back a state read from the reader and carried on outside it, by the reader's own rules. */
+  restore(window: number, count: number, next: number, blocked: boolean): void {
+    this.window = window;
+    this.count = count;
+    this.next = next;
+    this.blocked = blocked;
   }
 
   readBit(): number {

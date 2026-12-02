@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { EntropyReader } from "./entropy-reader";
 import { JpegDataError } from "./errors";
-import { buildHuffmanTable, decodeHuffmanSymbol } from "./huffman";
+import { buildHuffmanTable, decodeHuffmanSymbol, longCodeOf } from "./huffman";
 
 const counts = (byLength: Record<number, number>): Uint8Array =>
   Uint8Array.from({ length: 16 }, (_, index) => byLength[index + 1] ?? 0);
@@ -42,6 +42,21 @@ describe("the Huffman tables", () => {
       3,
       0,
     ]);
+  });
+
+  it("finds a code too long for one lookup from the next 16 bits: its length and its symbol, or none", () => {
+    // One code of each length 1..12 (0, 10, 110, ...), symbol 20 + length: the code of length 11 is ten ones then 0.
+    const long = buildHuffmanTable(
+      Uint8Array.from({ length: 16 }, (_, index) => (index < 12 ? 1 : 0)),
+      Uint8Array.from({ length: 12 }, (_, index) => 21 + index),
+    );
+    expect(longCodeOf(long, 0b1111_1111_1101_0101)).toBe((11 << 8) | 31);
+    expect(longCodeOf(long, 0b1111_1111_1110_1010)).toBe((12 << 8) | 32);
+    // Twelve ones start no code.
+    expect(longCodeOf(long, 0b1111_1111_1111_0000)).toBe(0);
+    // Read through a reader, the same code gives its symbol and passes its 11 bits: the next bit is the 1 after it.
+    const reader = new EntropyReader(Uint8Array.from([0b1111_1111, 0x00, 0b1101_0101]), 0);
+    expect([decodeHuffmanSymbol(reader, long), reader.readBit(), reader.readBit()]).toEqual([31, 1, 0]);
   });
 
   it("accepts a table that leaves the all-ones code unused", () => {

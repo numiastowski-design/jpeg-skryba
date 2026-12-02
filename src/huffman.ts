@@ -26,8 +26,10 @@ export interface HuffmanTable {
 
 /** The bits one lookup resolves: most codes of a real picture are shorter. A constant enumeration: each use is the
  *  number itself, where a constant of the module, a variable once bundled, is read at each symbol. */
-const enum Lookup {
+export const enum Lookup {
   BITS = 9,
+  /** What 16 bits looked ahead are shifted by to index a table of `BITS` bits. */
+  PEEK_SHIFT = 16 - BITS,
 }
 
 /** The decoding table of the codes `counts` (the number of codes of each length 1..16) give to `values`. */
@@ -92,13 +94,13 @@ function lookupOf(maxCode: Int32Array, valueOffset: Int32Array, values: Uint8Arr
 
 /** The coefficient the next bits hold whole (`HuffmanTable.coefficient`), not read yet; 0 when they hold none. */
 export function peekCoefficient(reader: EntropyReader, table: HuffmanTable): number {
-  return table.coefficient[reader.peek16() >> (16 - Lookup.BITS)]!;
+  return table.coefficient[reader.peek16() >> Lookup.PEEK_SHIFT]!;
 }
 
 /** The next symbol of the coded data. Refused when no code of the table matches within 16 bits. */
 export function decodeHuffmanSymbol(reader: EntropyReader, table: HuffmanTable): number {
   const bits = reader.peek16();
-  const entry = table.lookup[bits >> (16 - Lookup.BITS)]!;
+  const entry = table.lookup[bits >> Lookup.PEEK_SHIFT]!;
   if (entry === 0) return decodeLongCode(reader, table, bits);
   reader.skip(entry >> 8);
   return entry & 0xff;
@@ -106,14 +108,19 @@ export function decodeHuffmanSymbol(reader: EntropyReader, table: HuffmanTable):
 
 /** The symbol of a code longer than `Lookup.BITS` bits, `bits` being the next 16 bits of the coded data. */
 function decodeLongCode(reader: EntropyReader, table: HuffmanTable, bits: number): number {
+  const entry = longCodeOf(table, bits);
+  // No code: a marker within the 16 bits is refused first, one of its bits was needed to tell the code invalid.
+  reader.skip(entry === 0 ? 16 : entry >> 8);
+  if (entry === 0) throw new JpegDataError("invalid-huffman-code");
+  return entry & 0xff;
+}
+
+/** The code longer than `Lookup.BITS` bits that `bits`, the next 16 bits of the coded data, start with: its length
+ *  times 256 plus its symbol, as in `HuffmanTable.lookup`; 0 when no code of the table matches within 16 bits. */
+export function longCodeOf(table: HuffmanTable, bits: number): number {
   for (let length = Lookup.BITS + 1; length <= 16; length += 1) {
     const code = bits >> (16 - length);
-    if (code <= table.maxCode[length]!) {
-      reader.skip(length);
-      return table.values[table.valueOffset[length]! + code] ?? 0;
-    }
+    if (code <= table.maxCode[length]!) return (length << 8) | (table.values[table.valueOffset[length]! + code] ?? 0);
   }
-  // A marker within the 16 bits is refused first: one of its bits was needed to tell the code invalid.
-  reader.skip(16);
-  throw new JpegDataError("invalid-huffman-code");
+  return 0;
 }

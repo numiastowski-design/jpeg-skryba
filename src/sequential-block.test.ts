@@ -1,5 +1,5 @@
-/** The coding of one block of a sequential scan (T.81 F.2.2.1, F.2.2.2). The streams are written by hand with a table
- *  where symbol s (0..254) has code s on 9 bits. */
+/** The coding of the blocks of a sequential scan (T.81 F.2.2.1, F.2.2.2), a run of units at a time. The streams are
+ *  written by hand with a table where symbol s (0..254) has code s on 9 bits. */
 import { describe, expect, it } from "vitest";
 
 import { EntropyReader } from "./entropy-reader";
@@ -25,12 +25,19 @@ const COMPONENT: FrameComponent = {
   blocksPerColumnForMcu: 1,
 };
 
+/** The bytes of [value, length] pairs, padded with ones, then an end-of-image marker. */
+function streamOf(bits: readonly (readonly [number, number])[]): Uint8Array {
+  const writer = new BitWriter();
+  for (const [value, length] of bits) writer.write(value, length);
+  writer.align();
+  return Uint8Array.from([...writer.bytes, 0xff, 0xd9]);
+}
+
 describe("the blocks of a sequential scan", () => {
   it("writes the coefficients of each block and notes its shape", () => {
-    const writer = new BitWriter();
     // Block 0: DC size 2, bits 11 (+3). AC: run 0 size 1, bit 1 (+1) at k = 1; run 2 size 2, bits 00 (-3) at k = 4
     // (natural 9); end of block. Block 1: DC size 0; end of block.
-    const symbols: (readonly [number, number])[] = [
+    const stream = streamOf([
       [0x02, 9],
       [3, 2],
       [0x01, 9],
@@ -40,17 +47,14 @@ describe("the blocks of a sequential scan", () => {
       [0x00, 9],
       [0x00, 9],
       [0x00, 9],
-    ];
-    for (const [value, length] of symbols) writer.write(value, length);
-    writer.align();
+    ]);
     const band = new Int16Array(128);
     const shape = new Uint16Array(2).fill(9);
     const member: ScanMember = { component: COMPONENT, dc: TABLE, ac: TABLE, band, shape };
-    const reader = new EntropyReader(Uint8Array.from([...writer.bytes, 0xff, 0xd9]), 0);
+    const reader = new EntropyReader(stream, 0);
     const blocks = sequentialBlocks(1);
     blocks.startInterval();
-    blocks.decode(reader, member, 0, 0);
-    blocks.decode(reader, member, 64, 0);
+    blocks.decodeRun(reader, [member], 0, 2, true);
     expect([band[0], band[1], band[9], band[64]]).toEqual([3, 1, -3, 3]);
     // Natural 1 lies in the first row; natural 9 in row 1 and column 1. The second block holds its first value only.
     expect([...shape]).toEqual([0b10_0000_0011, 0]);
@@ -69,7 +73,47 @@ describe("the blocks of a sequential scan", () => {
     const member: ScanMember = { component: COMPONENT, dc: TABLE, ac, band };
     const blocks = sequentialBlocks(1);
     blocks.startInterval();
-    expect(() => blocks.decode(new EntropyReader(stream, 0), member, 0, 0)).toThrow(JpegDataError);
+    expect(() => blocks.decodeRun(new EntropyReader(stream, 0), [member], 0, 1, true)).toThrow(JpegDataError);
     expect(band[8]).toBe(-3);
+  });
+
+  it("decodes the MCUs of a run member by member, each with its own prediction, and gives the reader back", () => {
+    // Two MCUs of two members: the first 2 blocks wide per MCU, the second 1.
+    const wide: FrameComponent = { ...COMPONENT, h: 2, blocksPerLine: 4, blocksPerLineForMcu: 4 };
+    const first: ScanMember = { component: wide, dc: TABLE, ac: TABLE, band: new Int16Array(256) };
+    const second: ScanMember = { component: COMPONENT, dc: TABLE, ac: TABLE, band: new Int16Array(128) };
+    const END = [0x00, 9] as const;
+    const stream = streamOf([
+      // MCU 0. First member: +1; then no difference and +1 at k = 1. Second member: +2.
+      ...([[1, 9], [1, 1], END, [0, 9], [0x01, 9], [1, 1], END, [2, 9], [0b10, 2], END] as const),
+      // MCU 1. First member: -1; then no difference. Second member: +1.
+      ...([[1, 9], [0, 1], END, [0, 9], END, [1, 9], [1, 1], END] as const),
+    ]);
+    const reader = new EntropyReader(stream, 0);
+    const blocks = sequentialBlocks(2);
+    blocks.startInterval();
+    blocks.decodeRun(reader, [first, second], 0, 1, false);
+    // 67 bits read: the next byte is the tenth.
+    expect(reader.offset).toBe(9);
+    blocks.decodeRun(reader, [first, second], 1, 1, false);
+    expect(reader.offset).toBe(16);
+    const dcs = (member: ScanMember): number[] => [0, 64, 128, 192].map((at) => member.band[at] ?? Number.NaN);
+    expect(dcs(first)).toEqual([1, 1, 0, 0]);
+    expect(first.band[65]).toBe(1);
+    expect(dcs(second).slice(0, 2)).toEqual([2, 3]);
+  });
+
+  it("reads a DC size no conforming table holds as the reader does, bit by bit", () => {
+    // Size 17: the bits 1, fifteen zeros, 1 are 65537, kept on 16 bits in the band: 1. Then the end of the block.
+    const stream = streamOf([
+      [17, 9],
+      [0b1_0000_0000_0000_0001, 17],
+      [0x00, 9],
+    ]);
+    const band = new Int16Array(64);
+    const blocks = sequentialBlocks(1);
+    blocks.startInterval();
+    blocks.decodeRun(new EntropyReader(stream, 0), [{ component: COMPONENT, dc: TABLE, ac: TABLE, band }], 0, 1, true);
+    expect(band[0]).toBe(1);
   });
 });

@@ -1,6 +1,7 @@
 /** The loop of one Huffman scan, sequential or progressive: T.81 A.2 for the order of the blocks, E.2.4 and F.2.2.5
- *  for the restart intervals, B.2.5 for the end of the scan. The coding of each block is a `BlockDecoder`'s
- *  (`sequential-block.ts`, `progressive-blocks.ts`).
+ *  for the restart intervals, B.2.5 for the end of the scan. The coding of the blocks is a `BlockDecoder`'s, a block
+ *  at a time (`progressive-blocks.ts`), or a `RunDecoder`'s, a run of units of one row at a time
+ *  (`sequential-block.ts`).
  *  Decides: the order of the blocks, where each block's coefficients go, the restart markers, and the end of the scan.
  *  Every rule is jpeg-js's (its `decodeScan`), for the same coefficients and the same verdicts on a
  *  malformed stream:
@@ -42,6 +43,21 @@ export interface BlockDecoder {
   decode(reader: EntropyReader, member: ScanMember, offset: number, index: number): void;
 }
 
+/** The coding of the blocks of one scan, a run of units at a time, into bands holding one unit. */
+export interface RunDecoder {
+  /** As `BlockDecoder.startInterval`. */
+  startInterval(): void;
+  /** `count` units of one row, from unit `column`: MCUs, each member's `V` rows of `H` blocks in the order of the
+   *  scan, or, when `single`, blocks of the one member. */
+  decodeRun(
+    reader: EntropyReader,
+    members: readonly ScanMember[],
+    column: number,
+    count: number,
+    single: boolean,
+  ): void;
+}
+
 export interface ScanResult {
   /** The offset of the marker that ended the scan. */
   readonly offset: number;
@@ -54,7 +70,7 @@ export interface ScanPlan {
   readonly members: readonly ScanMember[];
   /** The DRI value in force (absent or 0: none). */
   readonly resetInterval: number | undefined;
-  readonly blocks: BlockDecoder;
+  readonly blocks: BlockDecoder | RunDecoder;
   /** Whether the bands hold the whole MCU grid (progressive) rather than one unit. */
   readonly wholePicture: boolean;
   readonly onUnit: (unit: number) => void;
@@ -64,17 +80,28 @@ const RST0 = 0xffd0;
 const RST7 = 0xffd7;
 
 /** One block of a one-component scan: block `column` of block row `blockRow` of the component. */
-function decodeSingleBlock(reader: EntropyReader, plan: ScanPlan, blockRow: number, column: number): void {
+function decodeSingleBlock(
+  reader: EntropyReader,
+  plan: ScanPlan,
+  blocks: BlockDecoder,
+  blockRow: number,
+  column: number,
+): void {
   const member = plan.members[0]!;
   const component = member.component;
-  if (blockRow >= component.blocksPerColumnForMcu) throw new JpegDataError("block-outside-frame");
   const row = plan.wholePicture ? blockRow : 0;
-  plan.blocks.decode(reader, member, 64 * (row * component.blocksPerLineForMcu + column), 0);
+  blocks.decode(reader, member, 64 * (row * component.blocksPerLineForMcu + column), 0);
 }
 
 /** The blocks of one MCU of an interleaved scan: each member's `V` rows of `H` blocks, in the order of the scan. */
-function decodeMcu(reader: EntropyReader, plan: ScanPlan, mcuRow: number, mcuColumn: number): void {
-  const { members, blocks, wholePicture } = plan;
+function decodeMcu(
+  reader: EntropyReader,
+  plan: ScanPlan,
+  blocks: BlockDecoder,
+  mcuRow: number,
+  mcuColumn: number,
+): void {
+  const { members, wholePicture } = plan;
   for (let index = 0; index < members.length; index += 1) {
     const member = members[index]!;
     const { h, v, blocksPerLineForMcu } = member.component;
@@ -100,14 +127,19 @@ export function decodeScan(data: Uint8Array, offset: number, plan: ScanPlan): Sc
   let mcu = 0;
   let row = 0;
   let column = 0;
+  let run = 0;
 
   while (mcu < expected) {
     blocks.startInterval();
-    for (let n = 0; n < interval; n += 1) {
-      if (single) decodeSingleBlock(reader, plan, row, column);
-      else decodeMcu(reader, plan, row, column);
-      mcu += 1;
-      column += 1;
+    for (let n = 0; n < interval; n += run) {
+      // A run: the units left in the row, or in the interval when it ends first.
+      run = Math.min(interval - n, perUnit - column);
+      if (single && row >= first.blocksPerColumnForMcu) throw new JpegDataError("block-outside-frame");
+      if ("decodeRun" in blocks) blocks.decodeRun(reader, members, column, run, single);
+      else if (single) for (let i = 0; i < run; i += 1) decodeSingleBlock(reader, plan, blocks, row, column + i);
+      else for (let i = 0; i < run; i += 1) decodeMcu(reader, plan, blocks, row, column + i);
+      mcu += run;
+      column += run;
       if (column === perUnit) {
         column = 0;
         row += 1;

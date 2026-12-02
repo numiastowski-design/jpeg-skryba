@@ -36,6 +36,17 @@ describe("the entropy-coded segment reader", () => {
     expect(new EntropyReader(new Uint8Array([0b1100_0000]), 0).receiveAndExtend(3)).toBe(6);
   });
 
+  it("takes back a state carried on outside it: the bits follow on from there", () => {
+    const data = new Uint8Array([0b1010_0110, 0xff, 0x00, 0b0100_0000, 0xff, 0xd9]);
+    const first = new EntropyReader(data, 0);
+    expect(first.receive(3)).toBe(0b101);
+    // A second reader given the first one's state reads what the first would: 00110 then eight ones, then 01.
+    const second = new EntropyReader(data, 0);
+    second.restore(first.window, first.count, first.next, first.blocked);
+    expect([second.receive(5), second.receive(8), second.receive(2)]).toEqual([0b00110, 0xff, 0b01]);
+    expect(second.offset).toBe(4);
+  });
+
   it("starts the next byte after the bits are discarded at a restart", () => {
     const reader = new EntropyReader(new Uint8Array([0b1000_0000, 0b0100_0000]), 0);
     reader.readBit();
