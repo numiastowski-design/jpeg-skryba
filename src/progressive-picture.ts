@@ -7,10 +7,15 @@
  *  of each block that its shape marks (`block-shape.ts`), zeros in its other rows, into a band of one unit, as a
  *  sequential scan fills one; the band is never cleared, each block is written whole as far as the transform reads
  *  it (clearing a band of 32-bit values at every unit cost 5 % of a large progressive decode, measured).
+ *  Tried and dropped (02/12/2026, measured on two 2410 x 3340 progressive pictures, output unchanged): the blocks of
+ *  a row dequantized by a function of their own, called once per row, where `writeTo`, run once per picture, is
+ *  compiled while it runs and leaves that code at the end of a row (378 times in one decode, counted): no gain;
+ *  the blocks dequantized 4, 16 or 64 at a time into a small band and transformed at once, while still in the
+ *  nearest cache, in place of a unit at a time: no gain (the output phase within 1 % at 64, 1 to 4 % slower at 4).
  *  NOT here: the coding of the blocks (`progressive-blocks.ts`), the loop (`scan-loop.ts`), the output
  *  (`picture-output.ts`). */
 
-import { blockShape, ShapeBit } from "./block-shape";
+import { LAST_ROW, ShapeBit } from "./block-shape";
 import { JpegNotHandledError } from "./errors";
 import type { Frame } from "./frame";
 import type { HuffmanTable } from "./huffman";
@@ -98,8 +103,7 @@ export class ProgressivePicture {
           for (let column = 0; column < component.blocksPerLine; column += 1) {
             const block = row * perLine + column;
             const source = unit * rows * perLine + block;
-            const marks = blockShape(coefficients, 64 * source, extent[source]!);
-            shape[block] = dequantizeBlock(coefficients, 64 * source, steps, marks, band, 64 * block);
+            shape[block] = dequantizeShaped(coefficients, 64 * source, extent[source]!, steps, band, 64 * block);
           }
         }
       }
@@ -109,43 +113,75 @@ export class ProgressivePicture {
 }
 
 /** Writes the block of coefficients at `from`, each times its step, into `values` at `to`, as far as the transform
- *  reads a block of that shape: the first value alone when `shape` marks nothing; the first row when it marks no row
- *  under it; else every row, zeros in those it does not mark. Returns the shape, with the word on the size of the
- *  values where every one was seen (`ShapeBit.RANGE_TOLD`). */
-function dequantizeBlock(
-  coefficients: Int16Array,
+ *  reads a block of its shape, and returns that shape (`block-shape.ts`), read in the same pass: `last` bounds the
+ *  zigzag index of the block's last non-zero coefficient, and no row past it is read. The first value alone when
+ *  `last` is 0; else the first row, and, once a row under it holds a value, every row, zeros in those that hold
+ *  none. A shape with a row under the first carries the word on the size of the values, all seen
+ *  (`ShapeBit.RANGE_TOLD`). Each row is read once: the shape read first by `blockShape`, then the rows it marked
+ *  read again to be dequantized, took 3 % more of the output of a large progressive picture (measured). */
+export function dequantizeShaped(
+  c: Int16Array,
   from: number,
+  last: number,
   steps: Int32Array,
-  shape: number,
   values: Int32Array,
   to: number,
 ): number {
-  const first = Math.imul(coefficients[from]!, steps[0]!);
+  const first = Math.imul(c[from]!, steps[0]!);
   values[to] = first;
-  if (shape === 0) return shape;
-  // `wide` gathers the values, each plus the limit of the 32-bit lines: shifted once at the end.
+  if (last === 0) return 0;
   let wide = first + IntLines.LIMIT;
+  let any = 0;
   for (let i = 1; i < 8; i += 1) {
-    const value = Math.imul(coefficients[from + i]!, steps[i]!);
+    const raw = c[from + i]!;
+    any |= raw;
+    const value = Math.imul(raw, steps[i]!);
     values[to + i] = value;
     wide |= value + IntLines.LIMIT;
   }
-  if ((shape & ShapeBit.ROWS_UNDER_FIRST) === 0) return shape;
-  for (let row = 1, at = 8; row < 8; row += 1, at += 8) {
+  let shape = any === 0 ? 0 : 1;
+  let c0 = 0;
+  let c1 = 0;
+  let c2 = 0;
+  let c3 = 0;
+  let c4 = 0;
+  let c5 = 0;
+  let c6 = 0;
+  let c7 = 0;
+  const lastRow = LAST_ROW[last]!;
+  for (let row = 1, at = 8; row <= lastRow; row += 1, at += 8) {
+    const source = from + at;
     const target = to + at;
-    if (((shape >> row) & 1) === 0) {
-      for (let i = target; i < target + 8; i += 1) values[i] = 0;
+    const r0 = c[source]!;
+    const r1 = c[source + 1]!;
+    const r2 = c[source + 2]!;
+    const r3 = c[source + 3]!;
+    const r4 = c[source + 4]!;
+    const r5 = c[source + 5]!;
+    const r6 = c[source + 6]!;
+    const r7 = c[source + 7]!;
+    if ((r0 | r1 | r2 | r3 | r4 | r5 | r6 | r7) === 0) {
+      if (shape > 1) for (let i = target; i < target + 8; i += 1) values[i] = 0;
       continue;
     }
-    const source = from + at;
-    const w0 = Math.imul(coefficients[source]!, steps[at]!);
-    const w1 = Math.imul(coefficients[source + 1]!, steps[at + 1]!);
-    const w2 = Math.imul(coefficients[source + 2]!, steps[at + 2]!);
-    const w3 = Math.imul(coefficients[source + 3]!, steps[at + 3]!);
-    const w4 = Math.imul(coefficients[source + 4]!, steps[at + 4]!);
-    const w5 = Math.imul(coefficients[source + 5]!, steps[at + 5]!);
-    const w6 = Math.imul(coefficients[source + 6]!, steps[at + 6]!);
-    const w7 = Math.imul(coefficients[source + 7]!, steps[at + 7]!);
+    if (shape <= 1) for (let i = to + 8; i < target; i += 1) values[i] = 0;
+    shape |= 1 << row;
+    c0 |= r0;
+    c1 |= r1;
+    c2 |= r2;
+    c3 |= r3;
+    c4 |= r4;
+    c5 |= r5;
+    c6 |= r6;
+    c7 |= r7;
+    const w0 = Math.imul(r0, steps[at]!);
+    const w1 = Math.imul(r1, steps[at + 1]!);
+    const w2 = Math.imul(r2, steps[at + 2]!);
+    const w3 = Math.imul(r3, steps[at + 3]!);
+    const w4 = Math.imul(r4, steps[at + 4]!);
+    const w5 = Math.imul(r5, steps[at + 5]!);
+    const w6 = Math.imul(r6, steps[at + 6]!);
+    const w7 = Math.imul(r7, steps[at + 7]!);
     values[target] = w0;
     values[target + 1] = w1;
     values[target + 2] = w2;
@@ -157,7 +193,12 @@ function dequantizeBlock(
     wide |= (w0 + IntLines.LIMIT) | (w1 + IntLines.LIMIT) | (w2 + IntLines.LIMIT) | (w3 + IntLines.LIMIT);
     wide |= (w4 + IntLines.LIMIT) | (w5 + IntLines.LIMIT) | (w6 + IntLines.LIMIT) | (w7 + IntLines.LIMIT);
   }
-  return shape | (wide >>> IntLines.SHIFT === 0 ? ShapeBit.RANGE_TOLD : ShapeBit.RANGE_TOLD | ShapeBit.WIDE);
+  if (shape <= 1) return shape;
+  for (let i = to + 8 * (lastRow + 1); i < to + 64; i += 1) values[i] = 0;
+  const low = (c0 === 0 ? 0 : 0x100) | (c1 === 0 ? 0 : 0x200) | (c2 === 0 ? 0 : 0x400) | (c3 === 0 ? 0 : 0x800);
+  const high = (c4 === 0 ? 0 : 0x1000) | (c5 === 0 ? 0 : 0x2000) | (c6 === 0 ? 0 : 0x4000) | (c7 === 0 ? 0 : 0x8000);
+  const range = wide >>> IntLines.SHIFT === 0 ? ShapeBit.RANGE_TOLD : ShapeBit.RANGE_TOLD | ShapeBit.WIDE;
+  return shape | low | high | range;
 }
 
 function blocksOf(header: ScanHeader, memberCount: number): BlockDecoder {

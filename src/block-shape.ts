@@ -35,7 +35,7 @@ export const ZIGZAG_PLACE_AND_SHAPE: Readonly<Int32Array> = Int32Array.from(ZIGZ
 });
 
 /** Indexed by a zigzag index k: the lowest row of the block that holds one of the coefficients 0..k. */
-const LAST_ROW = Uint8Array.from({ length: 64 }, (_, k) => {
+export const LAST_ROW = Uint8Array.from({ length: 64 }, (_, k) => {
   let row = 0;
   for (let i = 0; i <= k; i += 1) row = Math.max(row, ZIGZAG_TO_NATURAL[i]! >> 3);
   return row;
@@ -43,7 +43,8 @@ const LAST_ROW = Uint8Array.from({ length: 64 }, (_, k) => {
 
 /** The shape of the block at `offset` of `coefficients` (natural order), read from its values; `last` bounds the
  *  zigzag index of its last non-zero coefficient: nothing past it is read. The values of each column are gathered
- *  without a test per value: one test per row, eight at the end. */
+ *  without a test per value: one test per row, eight at the end. The plain reading, which the tests hold the
+ *  others to: a progressive picture reads its shapes while it dequantizes (`progressive-picture.ts`). */
 export function blockShape(coefficients: Int16Array, offset: number, last: number): number {
   if (last === 0) return 0;
   const c = coefficients;
