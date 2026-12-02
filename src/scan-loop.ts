@@ -10,8 +10,9 @@
  *  - after the last MCU, bytes are skipped up to the next marker; after an interval, the marker must follow at once;
  *  - a restart marker of any number continues the scan, any other marker ends it, wherever the scan is.
  *  Two places for the coefficients: a band holding one unit (an MCU row, or a block row for a one-component scan),
- *  handed to `onUnit` when complete, for a sequential picture written as it is decoded; or the coefficients of the
- *  whole picture (`wholePicture`), for a progressive one, whose scans each refine every block.
+ *  handed to `onUnit` when complete, for a sequential picture written as it is decoded, its values dequantized
+ *  (`RunMember`); or the coefficients of the whole picture (`wholePicture`), as coded, for a progressive one, whose
+ *  scans each refine every block (`ScanMember`).
  *  NOT here: the bits (`entropy-reader.ts`), the codes (`huffman.ts`), the transform (`inverse-dct-islow.ts`). */
 
 import { EntropyReader } from "./entropy-reader";
@@ -31,8 +32,20 @@ export interface ScanMember {
    *  first), so nothing past it needs reading, by a refinement or by the transform. Kept by the AC scans of a
    *  progressive picture, which only raise it. */
   readonly extent?: Uint8Array;
-  /** One shape per block of `band` (`block-shape.ts`), noted by a sequential scan at each block. */
-  readonly shape?: Uint16Array;
+}
+
+/** A member of a scan decoded a run at a time: a sequential scan, which needs both tables. */
+export interface RunMember {
+  readonly component: FrameComponent;
+  readonly dc: HuffmanTable;
+  readonly ac: HuffmanTable;
+  /** The steps of the component, natural order: each coefficient is written times its step. */
+  readonly quantization: Int32Array;
+  /** Natural-order dequantized values, rows of `blocksPerLineForMcu` blocks: the unit being decoded (`V` block rows,
+   *  one for a one-component scan; zero at its start, `onUnit` clears it). */
+  readonly band: Int32Array;
+  /** One shape per block of `band` (`block-shape.ts`), noted at each block. */
+  readonly shape?: Int32Array;
 }
 
 /** The coding of the blocks of one scan. */
@@ -43,19 +56,13 @@ export interface BlockDecoder {
   decode(reader: EntropyReader, member: ScanMember, offset: number, index: number): void;
 }
 
-/** The coding of the blocks of one scan, a run of units at a time, into bands holding one unit. */
+/** The coding of the blocks of one scan, a run of units at a time, into bands of values holding one unit. */
 export interface RunDecoder {
   /** As `BlockDecoder.startInterval`. */
   startInterval(): void;
   /** `count` units of one row, from unit `column`: MCUs, each member's `V` rows of `H` blocks in the order of the
    *  scan, or, when `single`, blocks of the one member. */
-  decodeRun(
-    reader: EntropyReader,
-    members: readonly ScanMember[],
-    column: number,
-    count: number,
-    single: boolean,
-  ): void;
+  decodeRun(reader: EntropyReader, members: readonly RunMember[], column: number, count: number, single: boolean): void;
 }
 
 export interface ScanResult {
@@ -65,43 +72,43 @@ export interface ScanResult {
   readonly unitsCompleted: number;
 }
 
-export interface ScanPlan {
+interface PlanOfScan {
   readonly frame: Frame;
-  readonly members: readonly ScanMember[];
   /** The DRI value in force (absent or 0: none). */
   readonly resetInterval: number | undefined;
-  readonly blocks: BlockDecoder | RunDecoder;
-  /** Whether the bands hold the whole MCU grid (progressive) rather than one unit. */
-  readonly wholePicture: boolean;
   readonly onUnit: (unit: number) => void;
 }
+
+/** A scan decoded a block at a time. */
+export interface BlockPlan extends PlanOfScan {
+  readonly members: readonly ScanMember[];
+  readonly blocks: BlockDecoder;
+  /** Whether the bands hold the whole MCU grid (progressive) rather than one unit. */
+  readonly wholePicture: boolean;
+}
+
+/** A scan decoded a run of units at a time. */
+export interface RunPlan extends PlanOfScan {
+  readonly members: readonly RunMember[];
+  readonly runs: RunDecoder;
+}
+
+export type ScanPlan = BlockPlan | RunPlan;
 
 const RST0 = 0xffd0;
 const RST7 = 0xffd7;
 
 /** One block of a one-component scan: block `column` of block row `blockRow` of the component. */
-function decodeSingleBlock(
-  reader: EntropyReader,
-  plan: ScanPlan,
-  blocks: BlockDecoder,
-  blockRow: number,
-  column: number,
-): void {
+function decodeSingleBlock(reader: EntropyReader, plan: BlockPlan, blockRow: number, column: number): void {
   const member = plan.members[0]!;
   const component = member.component;
   const row = plan.wholePicture ? blockRow : 0;
-  blocks.decode(reader, member, 64 * (row * component.blocksPerLineForMcu + column), 0);
+  plan.blocks.decode(reader, member, 64 * (row * component.blocksPerLineForMcu + column), 0);
 }
 
 /** The blocks of one MCU of an interleaved scan: each member's `V` rows of `H` blocks, in the order of the scan. */
-function decodeMcu(
-  reader: EntropyReader,
-  plan: ScanPlan,
-  blocks: BlockDecoder,
-  mcuRow: number,
-  mcuColumn: number,
-): void {
-  const { members, wholePicture } = plan;
+function decodeMcu(reader: EntropyReader, plan: BlockPlan, mcuRow: number, mcuColumn: number): void {
+  const { members, blocks, wholePicture } = plan;
   for (let index = 0; index < members.length; index += 1) {
     const member = members[index]!;
     const { h, v, blocksPerLineForMcu } = member.component;
@@ -115,7 +122,8 @@ function decodeMcu(
 
 /** Decodes the scan whose coded data starts at `offset`. */
 export function decodeScan(data: Uint8Array, offset: number, plan: ScanPlan): ScanResult {
-  const { frame, members, blocks, onUnit } = plan;
+  const { frame, members, onUnit } = plan;
+  const starter = "runs" in plan ? plan.runs : plan.blocks;
   const reader = new EntropyReader(data, offset);
   const single = members.length === 1;
   const first = members[0]!.component;
@@ -130,14 +138,14 @@ export function decodeScan(data: Uint8Array, offset: number, plan: ScanPlan): Sc
   let run = 0;
 
   while (mcu < expected) {
-    blocks.startInterval();
+    starter.startInterval();
     for (let n = 0; n < interval; n += run) {
       // A run: the units left in the row, or in the interval when it ends first.
       run = Math.min(interval - n, perUnit - column);
       if (single && row >= first.blocksPerColumnForMcu) throw new JpegDataError("block-outside-frame");
-      if ("decodeRun" in blocks) blocks.decodeRun(reader, members, column, run, single);
-      else if (single) for (let i = 0; i < run; i += 1) decodeSingleBlock(reader, plan, blocks, row, column + i);
-      else for (let i = 0; i < run; i += 1) decodeMcu(reader, plan, blocks, row, column + i);
+      if ("runs" in plan) plan.runs.decodeRun(reader, plan.members, column, run, single);
+      else if (single) for (let i = 0; i < run; i += 1) decodeSingleBlock(reader, plan, row, column + i);
+      else for (let i = 0; i < run; i += 1) decodeMcu(reader, plan, row, column + i);
       mcu += run;
       column += run;
       if (column === perUnit) {

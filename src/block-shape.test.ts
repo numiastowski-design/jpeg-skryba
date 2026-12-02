@@ -2,7 +2,7 @@
  *  as they are read back from the coefficients. */
 import { describe, expect, it } from "vitest";
 
-import { blockShape, SHAPE_UNKNOWN, ZIGZAG_PLACE_AND_SHAPE } from "./block-shape";
+import { blockShape, SHAPE_UNKNOWN, ShapeBit, ZIGZAG_PLACE_AND_SHAPE } from "./block-shape";
 import { ZIGZAG_TO_NATURAL } from "./zigzag";
 
 /** The shape of a block by its definition, from all 64 coefficients. */
@@ -56,5 +56,9 @@ describe("the shape of a block of coefficients", () => {
     // Natural 24 is zigzag index 9, the first of row 3: a bound of 8 leaves that row unread, a bound of 9 reads it.
     expect([blockShape(block, 0, 0), blockShape(block, 0, 8), blockShape(block, 0, 9)]).toEqual([0, 0, 0b1_0000_1000]);
     expect(SHAPE_UNKNOWN).toBe(0xffff);
+    // Nothing is told of the size of the values of a block read back, or unknown: those bits lie above the marks.
+    expect([SHAPE_UNKNOWN & ShapeBit.MARKS, SHAPE_UNKNOWN & (ShapeBit.RANGE_TOLD | ShapeBit.WIDE)]).toEqual([
+      0xffff, 0,
+    ]);
   });
 });

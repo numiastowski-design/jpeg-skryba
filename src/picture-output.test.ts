@@ -7,11 +7,9 @@ import { describe, expect, it } from "vitest";
 import { frameGeometry } from "./frame";
 import { PictureOutput, type UnitMember } from "./picture-output";
 
-const STEP_ONE = new Int32Array(64).fill(1);
-
 /** A band of flat blocks, one per DC given. */
-function bandOf(...dcs: number[]): Int16Array {
-  const band = new Int16Array(64 * dcs.length);
+function bandOf(...dcs: number[]): Int32Array {
+  const band = new Int32Array(64 * dcs.length);
   dcs.forEach((dc, block) => (band[64 * block] = dc));
   return band;
 }
@@ -26,12 +24,7 @@ describe("the output of a decode", () => {
       components: [{ id: 1, h: 1, v: 1, quantizationId: 0 }],
     });
     const output = new PictureOutput(frame, true, { width: 10, height: 10 });
-    const member = (band: Int16Array): UnitMember => ({
-      component: frame.components[0]!,
-      index: 0,
-      quantization: STEP_ONE,
-      band,
-    });
+    const member = (band: Int32Array): UnitMember => ({ component: frame.components[0]!, index: 0, band });
     output.writeUnit([member(bandOf(8, 16))], 0, true);
     output.writeUnit([member(bandOf(24, 32))], 1, true);
     const expected = Array.from({ length: 100 }, (_, at) => 129 + (at % 10 >= 8 ? 1 : 0) + (at >= 80 ? 2 : 0));
@@ -51,8 +44,8 @@ describe("the output of a decode", () => {
     });
     const output = new PictureOutput(frame, true, { width: 20, height: 8 });
     const members: UnitMember[] = [
-      { component: frame.components[0]!, index: 0, quantization: STEP_ONE, band: bandOf(8, 16, 24, 32) },
-      { component: frame.components[1]!, index: 1, quantization: STEP_ONE, band: bandOf(32, 32) },
+      { component: frame.components[0]!, index: 0, band: bandOf(8, 16, 24, 32) },
+      { component: frame.components[1]!, index: 1, band: bandOf(32, 32) },
     ];
     output.writeUnit(members, 0, false);
     const data = output.finish();

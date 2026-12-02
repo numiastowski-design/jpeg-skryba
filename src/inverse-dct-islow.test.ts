@@ -3,11 +3,23 @@
  *  agreement with libjpeg-turbo itself is held on every JPEG of the repository (`decode.fixtures.test.ts`). */
 import { describe, expect, it } from "vitest";
 
-import { blockShape } from "./block-shape";
+import { blockShape, ShapeBit } from "./block-shape";
 import { createIslowInverseDct } from "./inverse-dct-islow";
 import { ZIGZAG_TO_NATURAL } from "./zigzag";
 
 const FLAT_ONE = new Int32Array(64).fill(1);
+
+/** The values the transform takes: each coefficient times its step. The transform changes them, so each call gets
+ *  its own. */
+function valuesOf(coefficients: Int16Array, quantization: Int32Array): Int32Array {
+  return Int32Array.from(coefficients, (coefficient, at) => Math.imul(coefficient, quantization[at]!));
+}
+
+/** The shape of a block as a scan that dequantizes tells it: its marks, and whether a value leaves +-2^13. */
+function toldShape(coefficients: Int16Array, quantization: Int32Array): number {
+  const wide = valuesOf(coefficients, quantization).some((value) => value < -8192 || value >= 8192);
+  return blockShape(coefficients, 0, 63) | ShapeBit.RANGE_TOLD | (wide ? ShapeBit.WIDE : 0);
+}
 
 /** The exact inverse DCT of T.81 A.3.3, level-shifted, rounded and clamped. */
 function exactInverse(coefficients: Int16Array, quantization: Int32Array): number[] {
@@ -37,7 +49,7 @@ describe("libjpeg's accurate integer inverse DCT", () => {
     const block = new Int16Array(64);
     block[0] = 8;
     const out = new Uint8Array(64);
-    inverse(block, 0, FLAT_ONE, out);
+    inverse(valuesOf(block, FLAT_ONE), 0, out);
     expect([...out]).toEqual(Array.from({ length: 64 }, () => 129));
   });
 
@@ -45,10 +57,10 @@ describe("libjpeg's accurate integer inverse DCT", () => {
     const block = new Int16Array(64);
     const out = new Uint8Array(64);
     block[0] = 1500;
-    inverse(block, 0, FLAT_ONE, out);
+    inverse(valuesOf(block, FLAT_ONE), 0, out);
     expect(out[0]).toBe(255);
     block[0] = -1500;
-    inverse(block, 0, FLAT_ONE, out);
+    inverse(valuesOf(block, FLAT_ONE), 0, out);
     expect(out[0]).toBe(0);
   });
 
@@ -61,7 +73,7 @@ describe("libjpeg's accurate integer inverse DCT", () => {
       for (let k = 0; k < 64; k += 1)
         block[k] = k === 0 ? (next() % 300) - 150 : next() % 4 === 0 ? (next() % 41) - 20 : 0;
       const out = new Uint8Array(64);
-      inverse(block, 0, FLAT_ONE, out);
+      inverse(valuesOf(block, FLAT_ONE), 0, out);
       const exact = exactInverse(block, FLAT_ONE);
       for (let i = 0; i < 64; i += 1) worst = Math.max(worst, Math.abs(out[i]! - exact[i]!));
     }
@@ -92,8 +104,12 @@ describe("libjpeg's accurate integer inverse DCT", () => {
           block[k] = k === 0 || next() % density === 0 ? (next() % (2 * size + 1)) - size : 0;
         }
         const out = new Uint8Array(64);
-        inverse(block, 0, quantization, out);
-        if ([...out].join() !== referenceInverse(block, quantization).join()) differing.push(`${kind}/${trial}`);
+        inverse(valuesOf(block, quantization), 0, out);
+        // The same block with the shape a scan tells: its marks, and whether a value leaves the 32-bit lines.
+        const told = new Uint8Array(64);
+        inverse(valuesOf(block, quantization), 0, told, 0, 8, toldShape(block, quantization));
+        const reference = referenceInverse(block, quantization).join();
+        if ([...out].join() !== reference || [...told].join() !== reference) differing.push(`${kind}/${trial}`);
       }
     }
     expect(differing).toEqual([]);
@@ -104,7 +120,7 @@ describe("libjpeg's accurate integer inverse DCT", () => {
     block[0] = 8;
     block[9] = 50;
     const out = new Uint8Array(64);
-    inverse(block, 0, FLAT_ONE, out, 0, 8, 0);
+    inverse(valuesOf(block, FLAT_ONE), 0, out, 0, 8, 0);
     // With row 1 marked the coefficient at 9 would show: the block would not be flat.
     expect([...out]).toEqual(Array.from({ length: 64 }, () => 129));
   });
@@ -122,10 +138,10 @@ describe("libjpeg's accurate integer inverse DCT", () => {
         block[k] = inShape ? (next() % 121) - 60 : 0;
       }
       const together = new Uint8Array(64);
-      inverse(block, 0, FLAT_ONE, together);
+      inverse(valuesOf(block, FLAT_ONE), 0, together);
       // Three samples per pixel, the transform writing the second: rows of 8 pixels and one more.
       const apart = new Uint8Array(3 * 9 * 8).fill(7);
-      inverse(block, 0, FLAT_ONE, apart, 1, 27, blockShape(block, 0, 63), 3);
+      inverse(valuesOf(block, FLAT_ONE), 0, apart, 1, 27, blockShape(block, 0, 63), 3);
       const expected = new Uint8Array(3 * 9 * 8).fill(7);
       for (let i = 0; i < 64; i += 1) expected[1 + (i >> 3) * 27 + (i & 7) * 3] = together[i]!;
       if (apart.join() !== expected.join()) differing.push(trial);
@@ -148,8 +164,8 @@ describe("libjpeg's accurate integer inverse DCT", () => {
       block[ZIGZAG_TO_NATURAL[last]!] = 1 + (next() % 50);
       const shaped = new Uint8Array(64);
       const whole = new Uint8Array(64);
-      inverse(block, 0, quantization, shaped, 0, 8, blockShape(block, 0, last));
-      inverse(block, 0, quantization, whole);
+      inverse(valuesOf(block, quantization), 0, shaped, 0, 8, blockShape(block, 0, last));
+      inverse(valuesOf(block, quantization), 0, whole);
       if (shaped.join() !== whole.join() || whole.join() !== referenceInverse(block, quantization).join())
         differing.push(trial);
     }

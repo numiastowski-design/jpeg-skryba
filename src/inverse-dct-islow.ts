@@ -6,14 +6,15 @@
  *  (`prepare_range_limit_table`, jdmaster.c).
  *  Our sums are exact (JavaScript numbers up to 2^53) where libjpeg's are `JLONG`; they differ only on overflow, which
  *  a conforming stream does not reach.
- *  Speed: a pass whose inputs all lie within +-`INT_LIMIT` runs on 32-bit integers (`columnInt`, `rowInt`), where no sum can
+ *  Speed: a pass whose inputs all lie within +-`IntLines.LIMIT` runs on 32-bit integers (`columnInt`, `rowInt`), where no sum can
  *  overflow, so the result is the exact one; any other pass takes the exact sums (`lineSums`). The lines whose seven
  *  inputs after the first are zero take libjpeg's shortcut, which gives what the full line gives; they are told from
  *  the shape of the block (`block-shape.ts`), which the scan notes as it writes each coefficient: reading the block
  *  again for its zero rows, and gathering its columns while dequantizing, took 4 to 7 % of a decode (measured over
- *  260 real pictures). A coefficient is dequantized by
- *  `Math.imul`: 16 bits times a step of at most 16 bits (T.81 B.2.4.1) stays within 32, and the plain product, a floating-point
- *  number to V8, cost a conversion at every use (9 % of a decode, measured).
+ *  260 real pictures). The transform takes dequantized values, and pass 1 runs in place over them: the scan of a
+ *  sequential picture dequantizes each value as it decodes it (`sequential-block.ts`) and tells in the shape whether
+ *  all of them stay within the 32-bit lines, so a block is neither copied nor read before its first pass (3 % of a
+ *  decode, measured over the same pictures).
  *  Tried and dropped (02/12/2026, each measured over 260 real pictures, output unchanged): shorter lines for the
  *  blocks whose values lie in their first two or four rows or columns (two general blocks in three), 9 or 4
  *  multiplications instead of 12, no gain: the time of a line is in its eight stores and range-limit reads, not in
@@ -23,21 +24,22 @@
  *  order) where their samples follow one another from a word boundary, bytes otherwise: 1 to 3 % slower over the
  *  set in three runs, never faster. One block in thirteen is a flat one with samples side by side (7.8 % of 4.7
  *  million blocks, counted); six times as many flat blocks (48.9 %) are written a step apart, among the interleaved
- *  samples of the output, where no word holds them; and every block paid for the view and its tests.
+ *  samples of the output, where no word holds them; and every block paid for the view and its tests; each block
+ *  cleared by the transform once written (one value for a flat block), in place of the band cleared whole after
+ *  each unit: 1.6 to 3 % slower over the set, at the picture's size and at half of it.
  *  NOT here: where the samples go (`component-lines.ts`). */
 
-import { SHAPE_UNKNOWN } from "./block-shape";
+import { SHAPE_UNKNOWN, ShapeBit } from "./block-shape";
 
-/** The transform of one block: `coefficients[offset .. offset + 63]` (natural order) times `quantization` (natural
- *  order), written as 64 samples into `out`: the sample of row r, column c at `outOffset + r * stride + c` (by default
- *  the 64 in a row from 0). `shape`, when given, is the shape of the block (`block-shape.ts`): the
- *  rows it does not mark are not read. `step`, when given, is the distance between two samples of a row (the sample
- *  of row r, column c is then at `outOffset + r * stride + c * step`): the samples of one component among the
- *  interleaved ones of a picture. */
+/** The transform of one block: the dequantized values `values[offset .. offset + 63]` (natural order), written as 64
+ *  samples into `out`: the sample of row r, column c at `outOffset + r * stride + c` (by default the 64 in a row from
+ *  0). The values are left changed: pass 1 runs in place. `shape`, when given, is the shape of the block
+ *  (`block-shape.ts`): the rows it does not mark are not read. `step`, when given, is the distance between two
+ *  samples of a row (the sample of row r, column c is then at `outOffset + r * stride + c * step`): the samples of
+ *  one component among the interleaved ones of a picture. */
 export type InverseDct = (
-  coefficients: Int16Array,
+  values: Int32Array,
   offset: number,
-  quantization: Int32Array,
   out: Uint8Array,
   outOffset?: number,
   stride?: number,
@@ -63,11 +65,6 @@ const enum Islow {
   FIX_2_053119869 = 16819,
   FIX_2_562915447 = 20995,
   FIX_3_072711026 = 25172,
-  /** The bound of the 32-bit lines: with every input within +-2^13, the largest sum of a line is below
-   *  178219 * 2^13 (the absolute sum of the constants along its longest path), under 2^31 with the rounding added. */
-  INT_LIMIT = 1 << 13,
-  /** A value plus `INT_LIMIT`, shifted right by this, is zero when the value is within +-`INT_LIMIT`. */
-  INT_SHIFT = 14,
   // `DESCALE(x, n)` is x / 2^n rounded, an arithmetic shift of the sum: `Math.floor((x + 2^(n-1)) * 2^-n)`, exact
   // on a double, and `(x + 2^(n-1)) >> n` on a sum within 32 bits. Where only the ten bits `& 1023` of the result
   // are read (pass 2), the shift gives the same bits whatever the sum.
@@ -78,6 +75,16 @@ const enum Islow {
   PASS2_ROUND = 1 << (PASS2_SHIFT - 1),
   FLAT_SHIFT = PASS1_BITS + 3,
   FLAT_ROUND = 1 << (FLAT_SHIFT - 1),
+}
+
+/** The bound of the 32-bit lines, open to the scan that tells whether the values of a block stay within it
+ *  (`ShapeBit.RANGE_TOLD`). */
+export const enum IntLines {
+  /** With every input within +-2^13, the largest sum of a line is below 178219 * 2^13 (the absolute sum of the
+   *  constants along its longest path), under 2^31 with the rounding added. */
+  LIMIT = 1 << 13,
+  /** A value plus `LIMIT`, shifted right by this, is zero when the value is within +-`LIMIT`. */
+  SHIFT = 14,
 }
 
 /** libjpeg's post-IDCT range limit, indexed by `value & 1023` where `value` is the sample less 128: 0..127 give
@@ -138,14 +145,14 @@ function lineSums(x: Float64Array, sums: Float64Array): void {
   sums[4] = tmp13 - tmp0;
 }
 
-/** Zero when `value` is within [-INT_LIMIT, INT_LIMIT), for any `value` within +-2^31. */
+/** Zero when `value` is within [-`IntLines.LIMIT`, `IntLines.LIMIT`), for any `value` within +-2^31. */
 function outside(value: number): number {
-  return (value + Islow.INT_LIMIT) >>> Islow.INT_SHIFT;
+  return (value + IntLines.LIMIT) >>> IntLines.SHIFT;
 }
 
-/** One column of pass 1 by 32-bit integer arithmetic, for inputs within +-`INT_LIMIT`: column `base` of the block
- *  `p`, transformed in place and descaled. Returns the values written, each plus `INT_LIMIT`, ORed together: its bits
- *  from `INT_SHIFT` up are clear when all of them are within +-`INT_LIMIT`.
+/** One column of pass 1 by 32-bit integer arithmetic, for inputs within +-`IntLines.LIMIT`: column `base` of the block
+ *  `p`, transformed in place and descaled. Returns the values written, each plus `IntLines.LIMIT`, ORed together: its bits
+ *  from `IntLines.SHIFT` up are clear when all of them are within +-`IntLines.LIMIT`.
  *  The same sums as `lineSums`, written twice (here and in `rowInt`) rather than once through an array of eight
  *  sums: stored then read back, the sums cost a quarter of the transform (measured). */
 function columnInt(p: Int32Array, base: number): number {
@@ -202,18 +209,18 @@ function columnInt(p: Int32Array, base: number): number {
   p[base + 48] = s6;
   p[base + 56] = s7;
   return (
-    (s0 + Islow.INT_LIMIT) |
-    (s1 + Islow.INT_LIMIT) |
-    (s2 + Islow.INT_LIMIT) |
-    (s3 + Islow.INT_LIMIT) |
-    (s4 + Islow.INT_LIMIT) |
-    (s5 + Islow.INT_LIMIT) |
-    (s6 + Islow.INT_LIMIT) |
-    (s7 + Islow.INT_LIMIT)
+    (s0 + IntLines.LIMIT) |
+    (s1 + IntLines.LIMIT) |
+    (s2 + IntLines.LIMIT) |
+    (s3 + IntLines.LIMIT) |
+    (s4 + IntLines.LIMIT) |
+    (s5 + IntLines.LIMIT) |
+    (s6 + IntLines.LIMIT) |
+    (s7 + IntLines.LIMIT)
   );
 }
 
-/** One row of pass 2 by 32-bit integer arithmetic, for inputs within +-`INT_LIMIT`: the eight values of `p` from
+/** One row of pass 2 by 32-bit integer arithmetic, for inputs within +-`IntLines.LIMIT`: the eight values of `p` from
  *  `base`, written as eight samples into `out` from `to`. */
 function rowInt(p: Int32Array, base: number, out: Uint8Array, to: number, step: number): void {
   // Even part.
@@ -262,55 +269,49 @@ function rowInt(p: Int32Array, base: number, out: Uint8Array, to: number, step: 
   out[to + 4 * step] = RANGE_LIMIT[((tmp13 - tmp0 + Islow.PASS2_ROUND) >> Islow.PASS2_SHIFT) & 1023]!;
 }
 
-/** The work arrays of a transform. */
+/** The work arrays of the exact sums. */
 interface Work {
-  /** The dequantized block, then the output of pass 1. */
-  readonly block: Int32Array;
   readonly inputs: Float64Array;
   readonly sums: Float64Array;
 }
 
-/** Pass 1 (columns) by 32-bit arithmetic, in place over the dequantized block; bit c of `below` is clear when column
- *  c holds no value under the first row. Returns zero when every value written is within +-`INT_LIMIT`. */
-function columnsInt(block: Int32Array, below: number): number {
+/** Pass 1 (columns) by 32-bit arithmetic, in place over the block of values at `offset`; bit c of `below` is clear
+ *  when column c holds no value under the first row. Returns zero when every value written is within
+ *  +-`IntLines.LIMIT`. */
+function columnsInt(block: Int32Array, offset: number, below: number): number {
   let wide = 0;
-  for (let column = 0; column < 8; column += 1) {
+  for (let column = 0, top = offset; column < 8; column += 1, top += 1) {
     if (((below >> column) & 1) === 0) {
-      const dc = block[column]! << Islow.PASS1_BITS;
-      for (let at = column; at < 64; at += 8) block[at] = dc;
-      wide |= dc + Islow.INT_LIMIT;
-    } else wide |= columnInt(block, column);
+      const dc = block[top]! << Islow.PASS1_BITS;
+      for (let at = top; at < top + 64; at += 8) block[at] = dc;
+      wide |= dc + IntLines.LIMIT;
+    } else wide |= columnInt(block, top);
   }
-  return wide >>> Islow.INT_SHIFT;
+  return wide >>> IntLines.SHIFT;
 }
 
-/** Pass 1 (columns) by exact sums, from the coefficients into the block; `below` as for `columnsInt`. */
-function columnsExact(
-  coefficients: Int16Array,
-  offset: number,
-  quantization: Int32Array,
-  { block, inputs, sums }: Work,
-  below: number,
-): void {
-  for (let column = 0; column < 8; column += 1) {
-    for (let row = 0, at = column; row < 8; row += 1, at += 8)
-      inputs[row] = coefficients[offset + at]! * quantization[at]!;
+/** Pass 1 (columns) by exact sums, in place over the block of values at `offset`; `below` as for `columnsInt`. */
+function columnsExact(block: Int32Array, offset: number, { inputs, sums }: Work, below: number): void {
+  for (let column = 0, top = offset; column < 8; column += 1, top += 1) {
+    for (let row = 0, at = top; row < 8; row += 1, at += 8) inputs[row] = block[at]!;
     if (((below >> column) & 1) === 0) {
       const dc = inputs[0]! * Islow.PASS1_GAIN;
-      for (let at = column; at < 64; at += 8) block[at] = dc;
+      for (let at = top; at < top + 64; at += 8) block[at] = dc;
       continue;
     }
     lineSums(inputs, sums);
-    for (let row = 0, at = column; row < 8; row += 1, at += 8)
+    for (let row = 0, at = top; row < 8; row += 1, at += 8)
       block[at] = Math.floor((sums[row]! + Islow.PASS1_ROUND) * 2 ** -Islow.PASS1_SHIFT);
   }
 }
 
-/** Pass 2 (rows), from the block into the samples: the first `count` rows are computed (8, or 1 when the eight are the
+/** Pass 2 (rows), from the block at `offset` into the samples: the first `count` rows are computed (8, or 1 when the eight are the
  *  same: it is then copied), as flat rows when `flat` (the seven values after the first of every row are zero), else
  *  by exact sums when `exact`, else by 32-bit arithmetic. */
 function rows(
-  work: Work,
+  block: Int32Array,
+  offset: number,
+  { inputs, sums }: Work,
   count: number,
   flat: boolean,
   exact: boolean,
@@ -319,9 +320,8 @@ function rows(
   stride: number,
   step: number,
 ): void {
-  const { block, inputs, sums } = work;
   const end = 8 * step;
-  for (let row = 0, base = 0, to = outOffset; row < count; row += 1, base += 8, to += stride) {
+  for (let row = 0, base = offset, to = outOffset; row < count; row += 1, base += 8, to += stride) {
     if (flat) {
       const sample = RANGE_LIMIT[((block[base]! + Islow.FLAT_ROUND) >> Islow.FLAT_SHIFT) & 1023]!;
       for (let at = 0; at < end; at += step) out[to + at] = sample;
@@ -339,29 +339,29 @@ function rows(
 /** A block with no value under its first row: every column takes the shortcut, so pass 1 scales the first row, and
  *  the eight rows of pass 2 are the same. */
 function firstRowBlock(
-  coefficients: Int16Array,
+  block: Int32Array,
   offset: number,
-  quantization: Int32Array,
   work: Work,
   out: Uint8Array,
   outOffset: number,
   stride: number,
   step: number,
 ): void {
-  const block = work.block;
+  const first = block[offset]!;
   let wide = 0;
   let afterFirst = 0;
-  for (let column = 0; column < 8; column += 1) {
-    block[column] = Math.imul(coefficients[offset + column]!, quantization[column]!) << Islow.PASS1_BITS;
-    wide |= outside(block[column]!);
-    if (column > 0) afterFirst |= block[column]!;
+  for (let at = offset; at < offset + 8; at += 1) {
+    const scaled = block[at]! << Islow.PASS1_BITS;
+    block[at] = scaled;
+    wide |= outside(scaled);
+    if (at > offset) afterFirst |= scaled;
   }
   if (afterFirst !== 0) {
-    rows(work, 1, false, wide !== 0, out, outOffset, stride, step);
+    rows(block, offset, work, 1, false, wide !== 0, out, outOffset, stride, step);
     return;
   }
   // Nothing but the first value: one sample for the whole block.
-  firstValueBlock(Math.imul(coefficients[offset]!, quantization[0]!), out, outOffset, stride, step);
+  firstValueBlock(first, out, outOffset, stride, step);
 }
 
 /** A block holding its first coefficient only: one sample. */
@@ -379,80 +379,52 @@ function firstValueBlock(value: number, out: Uint8Array, outOffset: number, stri
   }
 }
 
+/** Whether a value of the block at `offset` lies outside +-`IntLines.LIMIT`, read from the first row and the rows
+ *  `shape` marks: zero when none does. The values are gathered, each plus the limit, and shifted once at the end, as
+ *  `outside` shifts each. */
+function wideOf(values: Int32Array, offset: number, shape: number): number {
+  let wide = 0;
+  for (let row = 0, at = offset; row < 8; row += 1, at += 8) {
+    if (row > 0 && ((shape >> row) & 1) === 0) continue;
+    const w0 = values[at]!;
+    const w1 = values[at + 1]!;
+    const w2 = values[at + 2]!;
+    const w3 = values[at + 3]!;
+    const w4 = values[at + 4]!;
+    const w5 = values[at + 5]!;
+    const w6 = values[at + 6]!;
+    const w7 = values[at + 7]!;
+    wide |= (w0 + IntLines.LIMIT) | (w1 + IntLines.LIMIT) | (w2 + IntLines.LIMIT) | (w3 + IntLines.LIMIT);
+    wide |= (w4 + IntLines.LIMIT) | (w5 + IntLines.LIMIT) | (w6 + IntLines.LIMIT) | (w7 + IntLines.LIMIT);
+  }
+  return wide >>> IntLines.SHIFT;
+}
+
 /** A transform with its own work arrays (one per decode). */
 export function createIslowInverseDct(): InverseDct {
-  const work: Work = {
-    block: new Int32Array(64),
-    inputs: new Float64Array(8),
-    sums: new Float64Array(8),
-  };
-  const block = work.block;
-  return (coefficients, offset, quantization, out, outOffset = 0, stride = 8, shape = SHAPE_UNKNOWN, step = 1) => {
+  const work: Work = { inputs: new Float64Array(8), sums: new Float64Array(8) };
+  return (values, offset, out, outOffset = 0, stride = 8, shape = SHAPE_UNKNOWN, step = 1) => {
     // Many blocks of a real picture hold their first coefficient only, or nothing under their first row: told
     // first, from the shape.
-    if (shape === 0) {
-      firstValueBlock(Math.imul(coefficients[offset]!, quantization[0]!), out, outOffset, stride, step);
+    if ((shape & ShapeBit.MARKS) === 0) {
+      firstValueBlock(values[offset]!, out, outOffset, stride, step);
       return;
     }
-    if ((shape & 0xfe) === 0) {
-      firstRowBlock(coefficients, offset, quantization, work, out, outOffset, stride, step);
+    if ((shape & ShapeBit.ROWS_UNDER_FIRST) === 0) {
+      firstRowBlock(values, offset, work, out, outOffset, stride, step);
       return;
     }
-    // The dequantized coefficients, a row at a time and without a test per value. `wide` stays zero while all of
-    // them are within +-INT_LIMIT.
-    const v0 = Math.imul(coefficients[offset]!, quantization[0]!);
-    const v1 = Math.imul(coefficients[offset + 1]!, quantization[1]!);
-    const v2 = Math.imul(coefficients[offset + 2]!, quantization[2]!);
-    const v3 = Math.imul(coefficients[offset + 3]!, quantization[3]!);
-    const v4 = Math.imul(coefficients[offset + 4]!, quantization[4]!);
-    const v5 = Math.imul(coefficients[offset + 5]!, quantization[5]!);
-    const v6 = Math.imul(coefficients[offset + 6]!, quantization[6]!);
-    const v7 = Math.imul(coefficients[offset + 7]!, quantization[7]!);
-    block[0] = v0;
-    block[1] = v1;
-    block[2] = v2;
-    block[3] = v3;
-    block[4] = v4;
-    block[5] = v5;
-    block[6] = v6;
-    block[7] = v7;
-    // `wide` gathers the values, each plus INT_LIMIT: shifted once at the end, as `outside` shifts each.
-    let wide = (v0 + Islow.INT_LIMIT) | (v1 + Islow.INT_LIMIT) | (v2 + Islow.INT_LIMIT) | (v3 + Islow.INT_LIMIT);
-    wide |= (v4 + Islow.INT_LIMIT) | (v5 + Islow.INT_LIMIT) | (v6 + Islow.INT_LIMIT) | (v7 + Islow.INT_LIMIT);
-    for (let row = 1, at = 8; row < 8; row += 1, at += 8) {
-      if (((shape >> row) & 1) === 0) {
-        for (let i = at; i < at + 8; i += 1) block[i] = 0;
-        continue;
-      }
-      const from = offset + at;
-      const w0 = Math.imul(coefficients[from]!, quantization[at]!);
-      const w1 = Math.imul(coefficients[from + 1]!, quantization[at + 1]!);
-      const w2 = Math.imul(coefficients[from + 2]!, quantization[at + 2]!);
-      const w3 = Math.imul(coefficients[from + 3]!, quantization[at + 3]!);
-      const w4 = Math.imul(coefficients[from + 4]!, quantization[at + 4]!);
-      const w5 = Math.imul(coefficients[from + 5]!, quantization[at + 5]!);
-      const w6 = Math.imul(coefficients[from + 6]!, quantization[at + 6]!);
-      const w7 = Math.imul(coefficients[from + 7]!, quantization[at + 7]!);
-      block[at] = w0;
-      block[at + 1] = w1;
-      block[at + 2] = w2;
-      block[at + 3] = w3;
-      block[at + 4] = w4;
-      block[at + 5] = w5;
-      block[at + 6] = w6;
-      block[at + 7] = w7;
-      wide |= (w0 + Islow.INT_LIMIT) | (w1 + Islow.INT_LIMIT) | (w2 + Islow.INT_LIMIT) | (w3 + Islow.INT_LIMIT);
-      wide |= (w4 + Islow.INT_LIMIT) | (w5 + Islow.INT_LIMIT) | (w6 + Islow.INT_LIMIT) | (w7 + Islow.INT_LIMIT);
-    }
-    wide >>>= Islow.INT_SHIFT;
+    // Whether a value lies outside the 32-bit lines: as the scan told it, or read from the values.
+    const wide = (shape & ShapeBit.RANGE_TOLD) === 0 ? wideOf(values, offset, shape) : shape & ShapeBit.WIDE;
     // Bit c of `below` is set when column c may hold a value under the first row.
-    const below = shape >> 8;
+    const below = (shape >> 8) & 0xff;
     // Flat rows: no value outside the first column.
     const flat = below <= 1 && (shape & 1) === 0;
-    if (wide === 0) rows(work, 8, flat, columnsInt(block, below) !== 0, out, outOffset, stride, step);
-    else {
-      columnsExact(coefficients, offset, quantization, work, below);
-      rows(work, 8, flat, true, out, outOffset, stride, step);
+    if (wide === 0) {
+      rows(values, offset, work, 8, flat, columnsInt(values, offset, below) !== 0, out, outOffset, stride, step);
+      return;
     }
+    columnsExact(values, offset, work, below);
+    rows(values, offset, work, 8, flat, true, out, outOffset, stride, step);
   };
 }

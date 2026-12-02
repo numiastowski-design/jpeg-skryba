@@ -2,7 +2,7 @@
  *  wrote comes back at its natural position, unit by unit (an MCU row, or a block row for a one-component scan). */
 import { describe, expect, it } from "vitest";
 
-import { decodeScan, type ScanMember } from "./scan-loop";
+import { decodeScan, type RunMember } from "./scan-loop";
 import { sequentialBlocks } from "./sequential-block";
 import { JpegDataError } from "./errors";
 import { frameGeometry, type Frame } from "./frame";
@@ -20,6 +20,9 @@ import { ZIGZAG_TO_NATURAL } from "./zigzag";
 const DC = buildHuffmanTable(Uint8Array.from(BUILDER_TABLES.dcCounts), Uint8Array.from(BUILDER_TABLES.dcValues));
 const AC = buildHuffmanTable(Uint8Array.from(BUILDER_TABLES.acCounts), Uint8Array.from(BUILDER_TABLES.acValues));
 
+/** A step of 1 everywhere: the values the scan writes are the builder's coefficients. */
+const STEP_ONE = new Int32Array(64).fill(1);
+
 function frameOf(spec: BuiltJpeg): Frame {
   return frameGeometry({
     precision: 8,
@@ -35,10 +38,11 @@ function decodeAndCheck(spec: BuiltJpeg, memberIndexes: number[], scan = 0) {
   const bytes = buildJpeg(spec);
   const frame = frameOf(spec);
   const single = memberIndexes.length === 1;
-  const members: ScanMember[] = memberIndexes.map((index) => {
+  const members: RunMember[] = memberIndexes.map((index) => {
     const component = frame.components[index]!;
     const rows = single ? 1 : component.v;
-    return { component, dc: DC, ac: AC, band: new Int16Array(64 * rows * component.blocksPerLineForMcu) };
+    const band = new Int32Array(64 * rows * component.blocksPerLineForMcu);
+    return { component, dc: DC, ac: AC, quantization: STEP_ONE, band };
   });
   let checked = 0;
   const mismatches: string[] = [];
@@ -46,8 +50,7 @@ function decodeAndCheck(spec: BuiltJpeg, memberIndexes: number[], scan = 0) {
     frame,
     members,
     resetInterval: spec.restartInterval,
-    blocks: sequentialBlocks(members.length),
-    wholePicture: false,
+    runs: sequentialBlocks(members.length),
     onUnit: (unit) => {
       members.forEach((member, position) => {
         const { component, band } = member;
@@ -151,14 +154,15 @@ describe("a sequential Huffman scan", () => {
     };
     const bytes = buildJpeg(spec);
     const frame = frameOf(spec);
-    const members: ScanMember[] = [{ component: frame.components[0]!, dc: DC, ac: AC, band: new Int16Array(128) }];
+    const members: RunMember[] = [
+      { component: frame.components[0]!, dc: DC, ac: AC, quantization: STEP_ONE, band: new Int32Array(128) },
+    ];
     // Declared interval 1 while the stream has no restart marker after the first block.
     const plan = {
       frame,
       members,
       resetInterval: 1,
-      blocks: sequentialBlocks(1),
-      wholePicture: false,
+      runs: sequentialBlocks(1),
       onUnit: () => undefined,
     };
     const decode = () => decodeScan(bytes, scanDataOffset(bytes, 0), plan);

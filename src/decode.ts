@@ -15,7 +15,7 @@
  *  last scan (`progressive-picture.ts`), then writes its rows through the same ring of lines.
  *  NOT here: the scans (`scan-loop.ts`), the segments (`segments.ts`), the budget (`memory-budget.ts`). */
 
-import { decodeScan, type ScanMember } from "./scan-loop";
+import { decodeScan, type RunMember } from "./scan-loop";
 import { sequentialBlocks } from "./sequential-block";
 import { JpegDataError, JpegNotHandledError } from "./errors";
 import { frameGeometry, type Frame } from "./frame";
@@ -56,6 +56,9 @@ export interface RawComponents {
   readonly transform: boolean;
   readonly data: Uint8Array;
 }
+
+/** A member of a sequential scan: what the scan decodes into, and what the output writes from. */
+type SequentialMember = RunMember & UnitMember & { readonly shape: Int32Array };
 
 const SOI = 0xffd8;
 const EOI = 0xffd9;
@@ -140,7 +143,7 @@ class JpegDecode {
 
   private defineQuantization(id: number, table: Int32Array): void {
     this.budget.count(256);
-    // jpeg-js dequantized with the LAST table of an id, after every scan; we dequantize during the scan.
+    // jpeg-js dequantized with the LAST table of an id, after every scan; a sequential scan dequantizes as it decodes.
     const previous = this.quantization[id];
     if (this.usedQuantization.has(id) && previous !== undefined && !table.every((value, i) => value === previous[i]))
       throw new JpegNotHandledError("table-redefined");
@@ -190,13 +193,19 @@ class JpegDecode {
       this.usedQuantization.add(member.component.quantizationId);
     }
     const single = members.length === 1;
-    const onUnit = (unit: number) => output.writeUnit(members, unit, single);
+    // A unit written, its bands start again at zero: the scan writes only the values it decodes.
+    const onUnit = (unit: number) => {
+      output.writeUnit(members, unit, single);
+      for (const member of members) {
+        member.band.fill(0);
+        member.shape.fill(0);
+      }
+    };
     const result = decodeScan(this.cursor.data, this.cursor.offset, {
       frame,
       members,
       resetInterval: this.resetInterval,
-      blocks: sequentialBlocks(members.length),
-      wholePicture: false,
+      runs: sequentialBlocks(members.length),
       onUnit,
     });
     // The units the scan did not reach (it ended on another marker) keep zero coefficients, as there.
@@ -206,7 +215,7 @@ class JpegDecode {
     this.cursor.offset = result.offset;
   }
 
-  private memberOf(frame: Frame, selector: ScanComponentHeader): ScanMember & UnitMember {
+  private memberOf(frame: Frame, selector: ScanComponentHeader): SequentialMember {
     const index = frame.components.findIndex((component) => component.id === selector.id);
     const component = frame.components[index];
     if (component === undefined) throw new JpegNotHandledError("scan-layout");
@@ -217,8 +226,8 @@ class JpegDecode {
       throw new JpegNotHandledError("missing-table");
     const rows = frame.components.length === 1 ? 1 : component.v;
     const blocks = rows * component.blocksPerLineForMcu;
-    const band = new Int16Array(64 * blocks);
-    return { component, index, dc, ac, quantization, band, shape: new Uint16Array(blocks) };
+    const band = new Int32Array(64 * blocks);
+    return { component, index, dc, ac, quantization, band, shape: new Int32Array(blocks) };
   }
 
   /** The output, sized at the first scan; jpeg-js's count of its lines and output enters the budget. */

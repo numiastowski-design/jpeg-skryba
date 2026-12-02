@@ -17,11 +17,9 @@ const COMPONENT: FrameComponent = {
   blocksPerLineForMcu: 3,
   blocksPerColumnForMcu: 3,
 };
-const STEP_ONE = new Int32Array(64).fill(1);
-
 /** A band of one block row whose blocks are flat: DC 8 gives 129, DC 16 gives 130 (`inverse-dct-islow.test.ts`). */
-function bandOf(...dcs: number[]): Int16Array {
-  const band = new Int16Array(64 * COMPONENT.blocksPerLineForMcu);
+function bandOf(...dcs: number[]): Int32Array {
+  const band = new Int32Array(64 * COMPONENT.blocksPerLineForMcu);
   dcs.forEach((dc, block) => (band[64 * block] = dc));
   return band;
 }
@@ -29,7 +27,7 @@ function bandOf(...dcs: number[]): Int16Array {
 describe("the decoded lines of a component", () => {
   it("writes each visible block of a band at its place, and counts the lines written", () => {
     const lines = ComponentLines.plane(COMPONENT);
-    lines.writeBand(bandOf(8, 16, 99), 0, 1, COMPONENT, STEP_ONE, createIslowInverseDct());
+    lines.writeBand(bandOf(8, 16, 99), 0, 1, COMPONENT, createIslowInverseDct());
     expect(lines.width).toBe(16);
     expect(lines.written).toBe(8);
     const row7 = lines.lines.subarray(lines.offsetOf(7), lines.offsetOf(7) + 16);
@@ -43,7 +41,7 @@ describe("the decoded lines of a component", () => {
     band[9] = 50;
     band[64 + 9] = 50;
     // The first block, its shape that of a first value alone, comes out flat; the second, row 1 marked, does not.
-    lines.writeBand(band, 0, 1, COMPONENT, STEP_ONE, createIslowInverseDct(), Uint16Array.of(0, 0b10_0000_0010, 0));
+    lines.writeBand(band, 0, 1, COMPONENT, createIslowInverseDct(), Int32Array.of(0, 0b10_0000_0010, 0));
     const row0 = [...lines.lines.subarray(lines.offsetOf(0), lines.offsetOf(0) + 16)];
     expect(row0.slice(0, 8)).toEqual(Array.from({ length: 8 }, () => 129));
     expect(new Set(row0.slice(8)).size).toBeGreaterThan(1);
@@ -51,14 +49,14 @@ describe("the decoded lines of a component", () => {
 
   it("skips the block rows below the picture", () => {
     const lines = ComponentLines.plane(COMPONENT);
-    lines.writeBand(bandOf(8), 2, 1, COMPONENT, STEP_ONE, createIslowInverseDct());
+    lines.writeBand(bandOf(8), 2, 1, COMPONENT, createIslowInverseDct());
     expect(lines.written).toBe(0);
   });
 
   it("keeps only its capacity of lines in a ring: line 8 lands where line 0 was", () => {
     const lines = ComponentLines.ring(COMPONENT, 1);
-    lines.writeBand(bandOf(8, 8), 0, 1, COMPONENT, STEP_ONE, createIslowInverseDct());
-    lines.writeBand(bandOf(16, 16), 1, 1, COMPONENT, STEP_ONE, createIslowInverseDct());
+    lines.writeBand(bandOf(8, 8), 0, 1, COMPONENT, createIslowInverseDct());
+    lines.writeBand(bandOf(16, 16), 1, 1, COMPONENT, createIslowInverseDct());
     expect(lines.written).toBe(16);
     expect(lines.offsetOf(8)).toBe(lines.offsetOf(0));
     expect(lines.lines[lines.offsetOf(8)]).toBe(130);

@@ -41,17 +41,17 @@ export class ComponentLines {
     return (line % this.capacity) * this.width;
   }
 
-  /** Writes `blockRows` rows of blocks from `band` (each row `blocksPerLineForMcu` blocks of 64 coefficients), the
+  /** Writes `blockRows` rows of blocks from `band` (each row `blocksPerLineForMcu` blocks of 64 dequantized values,
+   *  which the transform leaves changed), the
    *  first being block row `firstBlockRow` of the component. Rows below the picture are skipped. `extent`, when
    *  given, bounds the zigzag index of the last non-zero coefficient of each block of `band`. */
   writeBand(
-    band: Int16Array,
+    band: Int32Array,
     firstBlockRow: number,
     blockRows: number,
     component: FrameComponent,
-    quantization: Int32Array,
     inverse: InverseDct,
-    shapes?: Uint16Array,
+    shapes?: Int32Array,
   ): void {
     for (let row = 0; row < blockRows; row += 1) {
       const blockRow = firstBlockRow + row;
@@ -61,7 +61,7 @@ export class ComponentLines {
       const to = this.offsetOf(blockRow * 8);
       for (let column = 0; column < component.blocksPerLine; column += 1) {
         const shape = shapes === undefined ? SHAPE_UNKNOWN : shapes[first + column]!;
-        inverse(band, from + 64 * column, quantization, this.lines, to + 8 * column, this.width, shape);
+        inverse(band, from + 64 * column, this.lines, to + 8 * column, this.width, shape);
       }
       this.written = (blockRow + 1) * 8;
     }
