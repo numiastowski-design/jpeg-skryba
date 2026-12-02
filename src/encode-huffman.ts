@@ -46,7 +46,9 @@ const AC_CHROMINANCE = specOf(
   ],
 );
 
-/** Code sizes counted before the adjustment (libjpeg's MAX_CLEN): 257 symbols cannot make a deeper tree than 32 here. */
+/** The longest code size counted before the adjustment (libjpeg's `MAX_CLEN`, `jchuff.c`). Counts that grow like
+ *  Fibonacci numbers over 33 symbols make a deeper tree (`encode-huffman.test.ts`): such counts get no table
+ *  (`optimalHuffmanSpec`), where libjpeg stops with `JERR_HUFF_CLEN_OVERFLOW`. */
 const CODE_SIZE_SLOTS = 32;
 
 /**
@@ -60,8 +62,10 @@ const CODE_SIZE_SLOTS = 32;
  * 5. The dummy's code is released: one code is taken off the longest size.
  * 6. Figure K.4 (sort HUFFVAL): by code size, then by symbol.
  * No symbol used: symbol 0 is declared, a table must hold a value (our own reader refuses an empty one, B.2.4.2).
+ * A code size above `CODE_SIZE_SLOTS` at step 3: `undefined`, no table. Counted anyway, the symbol would be left out
+ * of the table and the stream written with it would be corrupt.
  */
-export const optimalHuffmanSpec = (frequencies: ArrayLike<number>): HuffmanSpec => {
+export const optimalHuffmanSpec = (frequencies: ArrayLike<number>): HuffmanSpec | undefined => {
   const freq = new Float64Array(257);
   let used = false;
   for (let i = 0; i < 256; i++) {
@@ -104,7 +108,10 @@ export const optimalHuffmanSpec = (frequencies: ArrayLike<number>): HuffmanSpec 
     for (let j = c2; j >= 0; j = others[j]!) codeSize[j]!++;
   }
   const bits = new Int32Array(CODE_SIZE_SLOTS + 1);
-  for (let i = 0; i <= 256; i++) if (codeSize[i]! > 0) bits[codeSize[i]!]!++;
+  for (let i = 0; i <= 256; i++) {
+    if (codeSize[i]! > CODE_SIZE_SLOTS) return undefined;
+    if (codeSize[i]! > 0) bits[codeSize[i]!]!++;
+  }
   for (let i = CODE_SIZE_SLOTS; i > 16; i--) {
     while (bits[i]! > 0) {
       let j = i - 2;
@@ -157,7 +164,7 @@ export interface TableSet {
   readonly acChrominance: HuffmanCodes;
 }
 
-export const tableSet = (specs: readonly [HuffmanSpec, HuffmanSpec, HuffmanSpec, HuffmanSpec]): TableSet => ({
+const tableSet = (specs: readonly [HuffmanSpec, HuffmanSpec, HuffmanSpec, HuffmanSpec]): TableSet => ({
   specs,
   dcLuminance: huffmanCodes(specs[0]),
   acLuminance: huffmanCodes(specs[1]),
@@ -166,3 +173,22 @@ export const tableSet = (specs: readonly [HuffmanSpec, HuffmanSpec, HuffmanSpec,
 });
 
 export const FIXED_TABLES = tableSet([DC_LUMINANCE, AC_LUMINANCE, DC_CHROMINANCE, AC_CHROMINANCE]);
+
+/** The tables built from an image's own symbol counts (DC then AC, luminance then chrominance), or the example tables
+ *  for the whole image when one of the four cannot be built (`optimalHuffmanSpec`): a larger file, the same pixels. */
+export const optimalTableSet = (
+  frequencies: readonly [ArrayLike<number>, ArrayLike<number>, ArrayLike<number>, ArrayLike<number>],
+): TableSet => {
+  const dcLuminance = optimalHuffmanSpec(frequencies[0]);
+  const acLuminance = optimalHuffmanSpec(frequencies[1]);
+  const dcChrominance = optimalHuffmanSpec(frequencies[2]);
+  const acChrominance = optimalHuffmanSpec(frequencies[3]);
+  if (
+    dcLuminance === undefined ||
+    acLuminance === undefined ||
+    dcChrominance === undefined ||
+    acChrominance === undefined
+  )
+    return FIXED_TABLES;
+  return tableSet([dcLuminance, acLuminance, dcChrominance, acChrominance]);
+};

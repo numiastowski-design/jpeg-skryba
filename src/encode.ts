@@ -1,6 +1,7 @@
 /** RGBA pixels encoded to a baseline JPEG. One frame, 4:2:0 YCbCr (Y at full resolution, Cb and Cr at half resolution
  *  in both directions, the libjpeg default: T.81 A.1.1, A.2.3), Huffman tables built per image from its symbol counts
- *  (T.81 annex K.2, libjpeg's `optimize_coding`), a JFIF APP0, no EXIF, no comment.
+ *  (T.81 annex K.2, libjpeg's `optimize_coding`; the example tables of annex K.3 to K.6 when asked, or when the counts
+ *  give no table), a JFIF APP0, no EXIF, no comment.
  *  Decides: what is refused of the input, the colour conversion and the chroma averaging, which items a block codes,
  *  the headers.
  *  NOT here: the forward DCT and the quantisation (`forward-dct.ts`), the Huffman tables (`encode-huffman.ts`), the
@@ -15,7 +16,7 @@
  *  14.7 % smaller on those pictures. */
 
 import { ByteWriter } from "./byte-writer";
-import { FIXED_TABLES, optimalHuffmanSpec, tableSet, type TableSet } from "./encode-huffman";
+import { FIXED_TABLES, optimalTableSet, type TableSet } from "./encode-huffman";
 import { forwardDctQuantise, quantTables, type QuantTables } from "./forward-dct";
 import { NATURAL_TO_ZIGZAG } from "./zigzag";
 
@@ -212,12 +213,7 @@ export const encodeJpegRgba = (image: JpegRgbaImage, quality: number, options: J
         });
       }
     }
-    huffman = tableSet([
-      optimalHuffmanSpec(frequencies[0]),
-      optimalHuffmanSpec(frequencies[1]),
-      optimalHuffmanSpec(frequencies[2]),
-      optimalHuffmanSpec(frequencies[3]),
-    ]);
+    huffman = optimalTableSet(frequencies);
   }
 
   const writer = new ByteWriter(Math.min(Math.max(1024, width * height), 1 << 24));
