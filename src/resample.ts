@@ -56,6 +56,8 @@ export class RowEmitter {
     image: Size,
     private readonly out: Size,
     private readonly output: Uint8Array,
+    /** The bytes of an output pixel: the component count, or more when the pixel keeps room past its components. */
+    private readonly step: number = sources.length,
   ) {
     const scaleX = image.width / out.width;
     this.scaleY = image.height / out.height;
@@ -108,9 +110,10 @@ export class RowEmitter {
    *  the row writing the three or four samples of each pixel together, no gain. */
   private writeRow(y: number): void {
     const count = this.sources.length;
+    const step = this.step;
     const width = this.out.width;
     const output = this.output;
-    const rowStart = y * width * count;
+    const rowStart = y * width * step;
     for (let index = 0; index < count; index += 1) {
       const source = this.sources[index]!;
       if (source.inPlace) continue;
@@ -118,15 +121,15 @@ export class RowEmitter {
       const lineStart = this.rowLines[index]!;
       let target = rowStart + index;
       if (this.selfWritten[index]) {
-        source.lines.writeInto!(lineStart, output, target, count);
+        source.lines.writeInto!(lineStart, output, target, step);
         continue;
       }
       if (this.direct[index]) {
-        for (let x = 0; x < width; x += 1, target += count) output[target] = samples[lineStart + x]!;
+        for (let x = 0; x < width; x += 1, target += step) output[target] = samples[lineStart + x]!;
         continue;
       }
       const columns = this.columns[index]!;
-      for (let x = 0; x < width; x += 1, target += count) output[target] = samples[lineStart + columns[x]!]!;
+      for (let x = 0; x < width; x += 1, target += step) output[target] = samples[lineStart + columns[x]!]!;
     }
   }
 }

@@ -6,9 +6,12 @@
  *  and the hand-over of each unit's values to the lines. A component at the picture's own resolution, in an
  *  output of the picture's own size, keeps no lines: its blocks are transformed straight into the output, each
  *  sample at its place among the interleaved ones (a sixth of a decode was spent copying them there, measured).
- *  NOT here: the decoding of the coefficients (`scan-loop.ts`, `progressive-picture.ts`), the resampling rule (`resample.ts`). */
+ *  An output pixel may be wider than its components (`step`) and its rows converted where they lie as soon as they
+ *  are complete (`convert`): the RGB or RGBA of a picture, with no buffer of components beside it.
+ *  NOT here: the conversion itself (`colour-rows.ts`), the decoding of the coefficients (`scan-loop.ts`, `progressive-picture.ts`), the resampling rule (`resample.ts`). */
 
 import { SHAPE_UNKNOWN } from "./block-shape";
+import type { RowConverter } from "./colour-rows";
 import { ComponentLines } from "./component-lines";
 import { UpsampledLines } from "./fancy-upsampling";
 import type { Frame, FrameComponent } from "./frame";
@@ -41,13 +44,26 @@ export class PictureOutput {
   private readonly inverse: InverseDct = createIslowInverseDct();
   /** The samples of a block that crosses the right or bottom edge of the picture, before its visible part is copied. */
   private readonly edgeBlock = new Uint8Array(64);
+  /** The bytes of an output pixel. */
+  private readonly step: number;
+  /** The bytes of an output row, and the rows already converted, from the top. */
+  private readonly rowBytes: number;
+  private readonly rows: number;
+  private converted = 0;
 
   constructor(
     private readonly frame: Frame,
     /** Whether every component comes in the first scan: the rows are then written unit by unit. */
     private readonly streaming: boolean,
     out: Size,
+    /** The bytes of an output pixel, when more than its components. */
+    step: number = frame.components.length,
+    /** What turns complete rows into the pixels asked for, where they lie. */
+    private readonly convert?: RowConverter,
   ) {
+    this.step = step;
+    this.rowBytes = out.width * step;
+    this.rows = out.height;
     // A unit is a block row in a one-component frame, V block rows otherwise; two units are held.
     const unitRows = (component: FrameComponent) => (frame.components.length === 1 ? 1 : component.v);
     const ownSize = out.width === frame.width && out.height === frame.height;
@@ -55,14 +71,14 @@ export class PictureOutput {
       if (ownSize && component.h === frame.maxH && component.v === frame.maxV) return undefined;
       return streaming ? ComponentLines.ring(component, 2 * unitRows(component)) : ComponentLines.plane(component);
     });
-    this.data = new Uint8Array(out.width * out.height * frame.components.length);
+    this.data = new Uint8Array(out.width * out.height * step);
     const sources = frame.components.map((component, index): ResampleSource => {
       const lines = this.lines[index];
       return lines === undefined
         ? { lines: NO_LINES, scaleX: 1, scaleY: 1, inPlace: true }
         : sourceOf(frame, component, lines);
     });
-    this.emitter = new RowEmitter(sources, frame, out, this.data);
+    this.emitter = new RowEmitter(sources, frame, out, this.data, step);
   }
 
   /** Writes unit `unit` of a picture (a block row when `single`, an MCU row otherwise), and the output rows it
@@ -72,7 +88,19 @@ export class PictureOutput {
       const rows = single ? 1 : member.component.v;
       this.writeBand(member, member.band, member.shape, unit * rows, rows);
     }
-    if (this.streaming) this.emitter.emitReady();
+    if (!this.streaming) return;
+    this.emitter.emitReady();
+    // A row is complete once the emitter has written it and the samples written in place have reached it: those
+    // come 8 lines per block row, and a component written in place has every block row of the unit.
+    if (this.convert !== undefined) this.convertUpTo((unit + 1) * 8 * (single ? 1 : this.frame.maxV));
+  }
+
+  /** Converts the rows not yet converted that the emitter has written, below row `limit`. */
+  private convertUpTo(limit: number): void {
+    const ready = Math.min(this.emitter.rowsEmitted, limit, this.rows);
+    if (ready <= this.converted) return;
+    this.convert!(this.data, this.converted * this.rowBytes, ready * this.rowBytes);
+    this.converted = ready;
   }
 
   /** Writes `blockRows` rows of blocks of a member from `band` (`shapes` its blocks' shapes), the first being block
@@ -91,7 +119,7 @@ export class PictureOutput {
       return;
     }
     const { width, height } = this.frame;
-    const count = this.frame.components.length;
+    const count = this.step;
     for (let row = 0; row < blockRows; row += 1) {
       const y = 8 * (firstBlockRow + row);
       if (y >= height) return;
@@ -111,7 +139,7 @@ export class PictureOutput {
 
   /** Copies the first `columns` samples of the first `rows` rows of the edge block to the output from `to`. */
   private copyEdgeBlock(to: number, columns: number, rows: number): void {
-    const count = this.frame.components.length;
+    const count = this.step;
     const stride = this.frame.width * count;
     for (let row = 0; row < rows; row += 1)
       for (let column = 0; column < columns; column += 1)
@@ -121,6 +149,7 @@ export class PictureOutput {
   /** The output, every row written; refused when a row lacks its lines. */
   finish(): Uint8Array {
     this.emitter.finish();
+    if (this.convert !== undefined) this.convertUpTo(this.rows);
     return this.data;
   }
 }

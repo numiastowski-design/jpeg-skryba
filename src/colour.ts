@@ -5,36 +5,13 @@
  *  - RGB that the JPEG holds untransformed: copied;
  *  - YCCK to CMYK (`ycck_cmyk_convert`): 255 less the RGB of the Y, Cb and Cr, clamped; K unchanged.
  *  RGBA is the RGB with an alpha of 255, as libjpeg-turbo's RGBA output.
- *  NOT here: CMYK to RGB, which libjpeg does not do: each caller keeps its own rule. */
+ *  These convert components a caller already holds, into a second buffer. A caller that wants only the RGB or the RGBA
+ *  of a JPEG asks the decoder for it (`decode-pixels.ts`): one buffer, converted row by row.
+ *  NOT here: CMYK to RGB, which libjpeg does not do: each caller keeps its own rule; the tables (`colour-rows.ts`). */
 
+import { CB_B, CB_G, CR_G, CR_R, Ycc } from "./colour-rows";
 import type { RawComponents } from "./decode";
 import { JpegNotHandledError } from "./errors";
-
-/** The numbers of `jdcolor.c`, as a constant enumeration: each use is the number itself (`inverse-dct-islow.ts` says
- *  why). `FIX(x)` is `(int)(x * 65536 + 0.5)`. */
-const enum Ycc {
-  SCALEBITS = 16,
-  ONE_HALF = 32768,
-  CENTRE = 128,
-  FIX_1_40200 = 91881,
-  FIX_1_77200 = 116130,
-  FIX_0_71414 = 46802,
-  FIX_0_34414 = 22554,
-}
-
-/** The four tables of `build_ycc_rgb_table`, indexed by the 8-bit Cb or Cr: the red and blue terms rounded, the green
- *  terms left scaled, their half carried by the Cb one. */
-const CR_R = new Int32Array(256);
-const CB_B = new Int32Array(256);
-const CR_G = new Int32Array(256);
-const CB_G = new Int32Array(256);
-for (let i = 0; i < 256; i += 1) {
-  const x = i - Ycc.CENTRE;
-  CR_R[i] = (Ycc.FIX_1_40200 * x + Ycc.ONE_HALF) >> Ycc.SCALEBITS;
-  CB_B[i] = (Ycc.FIX_1_77200 * x + Ycc.ONE_HALF) >> Ycc.SCALEBITS;
-  CR_G[i] = -Ycc.FIX_0_71414 * x;
-  CB_G[i] = -Ycc.FIX_0_34414 * x + Ycc.ONE_HALF;
-}
 
 /** The pixel count of `raw`, once its data are known to hold every sample it states. */
 function countPixels(raw: RawComponents): number {

@@ -1,7 +1,7 @@
 /** The RGBA pictures the encoder's tests encode, built here, and the cases whose bytes are pinned
  *  (`fixtures/encoder-reference.json`, read by `encode.test.ts`). */
 
-import type { JpegRgbaImage } from "./encode";
+import type { JpegRgbaImage } from "./image";
 
 /** Deterministic pseudo-random bytes (a linear congruential generator). */
 export const noise = (length: number, seed = 1): Uint8Array => {

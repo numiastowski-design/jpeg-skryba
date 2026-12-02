@@ -18,14 +18,8 @@
 import { ByteWriter } from "./byte-writer";
 import { FIXED_TABLES, optimalTableSet, type TableSet } from "./encode-huffman";
 import { forwardDctQuantise, quantTables, type QuantTables } from "./forward-dct";
+import type { JpegRgbaImage } from "./image";
 import { NATURAL_TO_ZIGZAG } from "./zigzag";
-
-export interface JpegRgbaImage {
-  readonly width: number;
-  readonly height: number;
-  /** RGBA, row by row, `width × height × 4` bytes; alpha is ignored. */
-  readonly data: Uint8Array;
-}
 
 /** Number of bits of |value| (the "SSSS" category of T.81 F.1.2.1). */
 const category = (value: number): number => (value === 0 ? 0 : 32 - Math.clz32(value < 0 ? -value : value));

@@ -13,8 +13,9 @@ import { describe, expect, it } from "vitest";
 
 import { convertJpegToRgb, convertJpegToRgba } from "./colour";
 import { decodeJpeg } from "./decode";
-import { encodeJpegRgba, type JpegRgbaImage } from "./encode";
+import { encodeJpegRgba } from "./encode";
 import { huffmanProblem } from "./huffman-check.test.support";
+import type { JpegRgbaImage } from "./image";
 import { ENCODER_CASES, rgbaGradient, rgbaNoise, rgbaUniform } from "./pictures.test.support";
 
 const here = dirname(fileURLToPath(import.meta.url));

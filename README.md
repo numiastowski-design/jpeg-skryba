@@ -17,7 +17,7 @@ ES modules only, for Node.js 24 or later; the types ship with the package. No ru
 
 ```ts
 import { readFileSync } from "node:fs";
-import { convertJpegToRgba, decodeJpeg, encodeJpegRgba, findJpegFormatRefusal, readJpegFrame } from "jpeg-skryba";
+import { decodeJpeg, decodeJpegToRgba, encodeJpegRgba, findJpegFormatRefusal, readJpegFrame } from "jpeg-skryba";
 
 const bytes = new Uint8Array(readFileSync("photo.jpg"));
 
@@ -32,11 +32,11 @@ raw.numComponents; // 3
 raw.transform; // true: the data are YCbCr
 raw.data; // Uint8Array, numComponents bytes per pixel, row by row
 
-// The colours libjpeg-turbo gives: R, G, B and an alpha of 255 per pixel.
-const rgba = convertJpegToRgba(raw);
+// Or straight to the colours libjpeg-turbo gives: R, G, B and an alpha of 255 per pixel.
+const image = decodeJpegToRgba(bytes);
 
 // A baseline 4:2:0 JPEG of those pixels, at quality 80.
-const jpeg = encodeJpegRgba({ width: raw.width, height: raw.height, data: rgba }, 80);
+const jpeg = encodeJpegRgba(image, 80);
 jpeg.length; // bytes
 ```
 
@@ -50,8 +50,13 @@ One entry, `jpeg-skryba`, and its minified twin `jpeg-skryba/min` (the same code
   - `width`, `height`: the size to resample to (nearest sample); absent or 0, the JPEG's own;
   - `colorTransform`: for three components without an Adobe marker, whether they are YCbCr (default `true`);
   - `maxResolutionInMP` (default 100) and `maxMemoryUsageInMB` (default 512): limits, refused beyond.
-- `convertJpegToRgb(raw: RawComponents): Uint8Array` — the RGB of a grey, YCbCr or untransformed RGB picture, three
-  bytes per pixel, in a new array.
+- `decodeJpegToRgb(data: Uint8Array, options?: JpegDecodeOptions): JpegRgbImage` and
+  `decodeJpegToRgba(data, options?): JpegRgbaImage` — the picture as `{ width, height, data }`, three bytes per pixel
+  (R, G, B) or four (alpha 255), for a grey, YCbCr or RGB JPEG. The decoder converts each row as it completes it, in
+  the buffer it returns: no buffer of components is built beside the pixels. Same options as `decodeJpeg`; the memory
+  limit counts the pixels.
+- `convertJpegToRgb(raw: RawComponents): Uint8Array` — the RGB of components already decoded (grey, YCbCr or
+  untransformed RGB), three bytes per pixel, in a new array: the same bytes as `decodeJpegToRgb`.
 - `convertJpegToRgba(raw: RawComponents): Uint8Array` — the same colours, four bytes per pixel, alpha 255.
 - `convertJpegToCmyk(raw: RawComponents): Uint8Array` — the CMYK of a four-component picture, in a new array: a YCCK
   picture converted, a CMYK one copied, in the JPEG's own convention (an Adobe file holds the values inverted).
@@ -93,8 +98,9 @@ before it is decoded.
 
 The decoder does not convert colours: YCbCr, YCCK, CMYK and RGB come out as the JPEG holds them, with the flags to
 tell them apart. The conversions are separate calls, and refuse by `JpegNotHandledError` (`component-count`) a
-component count they do not convert: `convertJpegToRgb` and `convertJpegToRgba` take one or three components,
-`convertJpegToCmyk` four. Two components have no colour reading. CMYK to RGB is not converted: libjpeg does not do
+component count they do not convert: `decodeJpegToRgb`, `decodeJpegToRgba`, `convertJpegToRgb` and
+`convertJpegToRgba` take one or three components (the two decodings refuse at the frame header, before any scan is
+decoded), `convertJpegToCmyk` four. Two components have no colour reading. CMYK to RGB is not converted: libjpeg does not do
 it, and each reader has its own rule. Components shorter than the size they state are refused by a `RangeError`.
 
 The encoder refuses, by a `RangeError` whose message holds nothing of the picture: a width or a height that is not an

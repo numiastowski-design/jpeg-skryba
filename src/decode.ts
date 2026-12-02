@@ -15,6 +15,7 @@
  *  last scan (`progressive-picture.ts`), then writes its rows through the same ring of lines.
  *  NOT here: the scans (`scan-loop.ts`), the segments (`segments.ts`), the budget (`memory-budget.ts`). */
 
+import { rowConverterOf } from "./colour-rows";
 import { decodeScan, type RunMember } from "./scan-loop";
 import { sequentialBlocks } from "./sequential-block";
 import { JpegDataError, JpegNotHandledError } from "./errors";
@@ -58,6 +59,13 @@ export interface RawComponents {
   readonly data: Uint8Array;
 }
 
+/** How wide a pixel the decode writes: 0 for the raw components, 3 for RGB, 4 for RGBA. */
+export type PixelStep = 0 | 3 | 4;
+
+/** Thrown by a decode to RGB or RGBA whose rows were converted before the stream said, by a later Adobe marker, that
+ *  its components are something else: the caller decodes again, the components first (`decode-pixels.ts`). */
+export class ColourDecidedLate extends Error {}
+
 /** A member of a sequential scan: what the scan decodes into, and what the output writes from. */
 type SequentialMember = RunMember & UnitMember & { readonly shape: Int32Array };
 
@@ -87,10 +95,13 @@ class JpegDecode {
   private adobeTransform: number | undefined;
   private progressive: ProgressivePicture | undefined;
   private work: WorkBudget | undefined;
+  /** The transform the rows were converted with, once the output is started for RGB or RGBA. */
+  private convertedAs: boolean | undefined;
 
   constructor(
     private readonly cursor: SegmentCursor,
     private readonly options: JpegDecodeOptions,
+    private readonly pixelStep: PixelStep = 0,
   ) {
     this.budget = new MemoryBudget((options.maxMemoryUsageInMB ?? DEFAULT_MAX_MEMORY_MB) * 1024 * 1024);
   }
@@ -160,6 +171,8 @@ class JpegDecode {
     if (header.precision !== 8) throw new JpegNotHandledError("precision");
     const count = header.components.length;
     if (count < 1 || count > 4) throw new JpegNotHandledError("component-count");
+    // RGB and RGBA are read from one or three components; refused here, before any scan is decoded.
+    if (this.pixelStep !== 0 && count !== 1 && count !== 3) throw new JpegNotHandledError("component-count");
     if (new Set(header.components.map((component) => component.id)).size !== count)
       throw new JpegNotHandledError("duplicate-component");
     if (header.width === 0 || header.height === 0) throw new JpegNotHandledError("output-size");
@@ -242,9 +255,17 @@ class JpegDecode {
       throw new JpegNotHandledError("output-size");
     for (const component of frame.components)
       this.budget.count(component.blocksPerLine * 8 * component.blocksPerColumn * 8);
-    this.budget.count(width * height * frame.components.length);
+    const count = frame.components.length;
     this.outSize = { width, height };
-    this.output = new PictureOutput(frame, streaming, this.outSize);
+    if (this.pixelStep === 0 || (count !== 1 && count !== 3)) {
+      this.budget.count(width * height * count);
+      this.output = new PictureOutput(frame, streaming, this.outSize);
+      return this.output;
+    }
+    this.budget.count(width * height * this.pixelStep);
+    this.convertedAs = this.transformFlag(count);
+    const convert = rowConverterOf(count, this.convertedAs, this.pixelStep);
+    this.output = new PictureOutput(frame, streaming, this.outSize, this.pixelStep, convert);
     return this.output;
   }
 
@@ -257,8 +278,9 @@ class JpegDecode {
     if (scanned.size === 0) throw new JpegNotHandledError("no-scan");
     if (scanned.size !== count) throw new JpegNotHandledError("scan-layout");
     if (this.progressive !== undefined) this.progressive.writeTo(this.startOutput(frame, true), this.quantization);
-    const data = this.output!.finish();
     const transform = this.transformFlag(count);
+    if (this.convertedAs !== undefined && this.convertedAs !== transform) throw new ColourDecidedLate();
+    const data = this.output!.finish();
     return { ...this.outSize, numComponents: count, ycck: count === 4 && transform, transform, data };
   }
 
@@ -275,4 +297,11 @@ class JpegDecode {
  *  take, by `JpegDataError` for a malformed stream or a limit. */
 export function decodeJpeg(data: Uint8Array, options: JpegDecodeOptions = {}): RawComponents {
   return new JpegDecode(new SegmentCursor(data, 0), options).run();
+}
+
+/** The same decode, its output `step` bytes per pixel and converted to RGB (3) or RGBA (4) row by row: `data` holds
+ *  the pixels, not the components. One or three components only. Throws `ColourDecidedLate` when the conversion it
+ *  did is not the one the whole stream asks for. */
+export function decodeJpegPixels(data: Uint8Array, options: JpegDecodeOptions, step: 3 | 4): RawComponents {
+  return new JpegDecode(new SegmentCursor(data, 0), options, step).run();
 }

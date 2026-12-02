@@ -16,9 +16,14 @@ registry (UTC).
   RGB of one and three components and the CMYK of a YCCK picture are libjpeg-turbo 3.1.4.1's, byte for byte. CMYK to
   RGB is not converted. A component count a conversion does not take is refused, `JpegNotHandledError` reason
   `component-count`.
+- `decodeJpegToRgb(data, options?)` and `decodeJpegToRgba(data, options?)`: a grey, YCbCr or RGB JPEG decoded straight
+  to pixels, the same bytes as its components converted. Each row is converted where it lies as soon as the decoder
+  completes it, as libjpeg converts each group of rows: one buffer, where decoding then converting holds the
+  components and the pixels at once (36 MB and 48 MB for 12 megapixels of RGBA). Types `JpegRgbImage`,
+  `JpegRgbaImage`.
 - `encodeJpegRgba(image, quality, options?)`: a baseline 4:2:0 JPEG of RGBA pixels, with Huffman tables built for the
   image; option `fixedTables` for the standard's example tables. It is the encoder of `docs-scribe`, moved here: the
-  same bytes for the same pixels. Types `JpegRgbaImage`, `JpegEncodeOptions`.
+  same bytes for the same pixels. Type `JpegEncodeOptions`.
 
 ### Fixed
 
