@@ -6,6 +6,25 @@ All notable changes to `jpeg-skryba` are written here. The format follows
 surface (`jpeg-skryba` and `jpeg-skryba/min`), a patch never does. Dates are the publication dates on the npm
 registry (UTC).
 
+## Unreleased
+
+### Added
+
+- Colour conversion of the decoder's components, as libjpeg-turbo renders it (`jdcolor.c`): `convertJpegToRgb(raw)`
+  and `convertJpegToRgba(raw)` for grey, YCbCr and untransformed RGB (three or four bytes per pixel, alpha 255),
+  `convertJpegToCmyk(raw)` for four components (YCCK converted, CMYK copied). On every picture the tests read, the
+  RGB of one and three components and the CMYK of a YCCK picture are libjpeg-turbo 3.1.4.1's, byte for byte. CMYK to
+  RGB is not converted. A component count a conversion does not take is refused, `JpegNotHandledError` reason
+  `component-count`.
+- `encodeJpegRgba(image, quality, options?)`: a baseline 4:2:0 JPEG of RGBA pixels, with Huffman tables built for the
+  image; option `fixedTables` for the standard's example tables. It is the encoder of `docs-scribe`, moved here: the
+  same bytes for the same pixels. Types `JpegRgbaImage`, `JpegEncodeOptions`.
+
+### Fixed
+
+- Encoder (a defect of the encoder as `docs-scribe` carried it): symbol counts whose Huffman tree is deeper than 32
+  bits made a table that missed a symbol, and a corrupt stream. Such an image is now written with the example tables.
+
 ## [0.3.0] - 2026-12-02
 
 ### Security

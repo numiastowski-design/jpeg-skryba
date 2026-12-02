@@ -1,7 +1,7 @@
 # jpeg-skryba
 
-Decodes baseline and progressive JPEG to raw components, rendered like libjpeg-turbo, in plain TypeScript with no
-dependency.
+Decodes baseline and progressive JPEG, rendered like libjpeg-turbo, converts its colours and encodes baseline JPEG,
+in plain TypeScript with no dependency.
 
 It is the JPEG decoder of [pdf-skryba](https://github.com/numiastowski-design/pdf-skryba), published on its own.
 
@@ -17,7 +17,7 @@ ES modules only, for Node.js 24 or later; the types ship with the package. No ru
 
 ```ts
 import { readFileSync } from "node:fs";
-import { decodeJpeg, findJpegFormatRefusal, readJpegFrame } from "jpeg-skryba";
+import { convertJpegToRgba, decodeJpeg, encodeJpegRgba, findJpegFormatRefusal, readJpegFrame } from "jpeg-skryba";
 
 const bytes = new Uint8Array(readFileSync("photo.jpg"));
 
@@ -29,8 +29,15 @@ const raw = decodeJpeg(bytes);
 raw.width; // 640
 raw.height; // 480
 raw.numComponents; // 3
-raw.transform; // true: the data are YCbCr, to convert to RGB yourself
+raw.transform; // true: the data are YCbCr
 raw.data; // Uint8Array, numComponents bytes per pixel, row by row
+
+// The colours libjpeg-turbo gives: R, G, B and an alpha of 255 per pixel.
+const rgba = convertJpegToRgba(raw);
+
+// A baseline 4:2:0 JPEG of those pixels, at quality 80.
+const jpeg = encodeJpegRgba({ width: raw.width, height: raw.height, data: rgba }, 80);
+jpeg.length; // bytes
 ```
 
 ## API
@@ -43,6 +50,15 @@ One entry, `jpeg-skryba`, and its minified twin `jpeg-skryba/min` (the same code
   - `width`, `height`: the size to resample to (nearest sample); absent or 0, the JPEG's own;
   - `colorTransform`: for three components without an Adobe marker, whether they are YCbCr (default `true`);
   - `maxResolutionInMP` (default 100) and `maxMemoryUsageInMB` (default 512): limits, refused beyond.
+- `convertJpegToRgb(raw: RawComponents): Uint8Array` — the RGB of a grey, YCbCr or untransformed RGB picture, three
+  bytes per pixel, in a new array.
+- `convertJpegToRgba(raw: RawComponents): Uint8Array` — the same colours, four bytes per pixel, alpha 255.
+- `convertJpegToCmyk(raw: RawComponents): Uint8Array` — the CMYK of a four-component picture, in a new array: a YCCK
+  picture converted, a CMYK one copied, in the JPEG's own convention (an Adobe file holds the values inverted).
+- `encodeJpegRgba(image: JpegRgbaImage, quality: number, options?: JpegEncodeOptions): Uint8Array` — a baseline JPEG
+  of RGBA pixels (`{ width, height, data }`, alpha ignored): 4:2:0, a JFIF header, Huffman tables built for the image.
+  `quality` is an integer from 1 to 100, on libjpeg's scale. Option `fixedTables`: write the example tables of the
+  JPEG standard instead (a larger file, the same pixels).
 - `readJpegFrame(data: Uint8Array): JpegFrameHeader | undefined` — the frame header (`marker`, `precision`,
   `components`, `width`, `height`), read without decoding; `undefined` when none comes before the first scan.
 - `findJpegFormatRefusal(frame: JpegFrameHeader): JpegFormatRefusal | undefined` — why the decoder does not read this
@@ -75,14 +91,23 @@ covers, however few bytes it carries, so a progressive stream can line up hundre
 is summed from the scan headers and the scan that would take it past eight times the picture's coefficients is refused
 before it is decoded.
 
-It does not convert colours: YCbCr, YCCK, CMYK and RGB come out as the JPEG holds them, with the flags to tell them
-apart.
+The decoder does not convert colours: YCbCr, YCCK, CMYK and RGB come out as the JPEG holds them, with the flags to
+tell them apart. The conversions are separate calls, and refuse by `JpegNotHandledError` (`component-count`) a
+component count they do not convert: `convertJpegToRgb` and `convertJpegToRgba` take one or three components,
+`convertJpegToCmyk` four. Two components have no colour reading. CMYK to RGB is not converted: libjpeg does not do
+it, and each reader has its own rule. Components shorter than the size they state are refused by a `RangeError`.
+
+The encoder refuses, by a `RangeError` whose message holds nothing of the picture: a width or a height that is not an
+integer from 1 to 65 535, pixels that are not exactly width × height × 4 bytes, a quality that is not an integer from
+1 to 100. It allocates 3 bytes per pixel besides its output.
 
 ## Same bytes as libjpeg-turbo
 
 The components are rendered as libjpeg renders them: its accurate integer inverse DCT (`jidctint.c`, "islow") and its
-fancy upsampling of subsampled components (`jdsample.c`). What the tests prove, byte for byte (sha256 of the
-components), against libjpeg-turbo 3.1.4.1 run on its C code (`JSIMD_FORCENONE=1`) through Pillow 12.3.0:
+fancy upsampling of subsampled components (`jdsample.c`); the colours are converted as it converts them (`jdcolor.c`:
+its fixed-point YCbCr to RGB, grey to RGB, YCCK to CMYK). What the tests prove, byte for byte (sha256 of the
+components, of the RGB of one and three components, of the CMYK of a YCCK picture), against libjpeg-turbo 3.1.4.1 run
+on its C code (`JSIMD_FORCENONE=1`) through Pillow 12.3.0:
 
 - on 19 JPEGs the tests build — grey, YCbCr 4:2:0, 4:2:2, 4:4:4 and 4:4:0, RGB, CMYK, YCCK, restart intervals,
   non-interleaved scans, extended sequential and progressive frames — at their own size;
@@ -92,11 +117,19 @@ At another size, the tests compare with libjpeg-turbo's full-size components res
 nearest-sample rule: the resampling is not libjpeg's. libjpeg-turbo's x86 SIMD code can give other bytes than its C
 code on extreme coefficients.
 
+## The encoder
+
+Baseline (SOF0), YCbCr 4:2:0, the float forward DCT and the quantisation of jpeg-js 0.4.4's encoder, Huffman tables
+built from each image's own symbol counts (as libjpeg's `optimize_coding`). It is not libjpeg-turbo's encoder: its
+bytes are its own, pinned by the tests on 21 built pictures, and libjpeg-turbo reads each of those to the RGB this
+package's decoder and conversion give, byte for byte. When an image's counts would need, while a table is built, a
+code longer than the 32 bits libjpeg allows there, the image is written with the standard's example tables.
+
 ## Principles
 
 - **Deterministic.** Same bytes, same output.
-- **Every input is hostile.** A malformed stream or a limit refuses with a named reason; the tests feed it damaged
-  JPEGs and accept nothing but components of the stated size or one of its two errors.
+- **Every input is hostile.** A malformed stream or a limit refuses with a named reason; the tests feed the decoder
+  damaged JPEGs and accept nothing but components of the stated size or one of its two errors.
 - **It talks to nobody.** No network, no filesystem.
 
 ## Versioning
