@@ -1,5 +1,5 @@
 /** The constant enumerations of the hot paths (`Islow` and `IntLines` of the inverse DCT, `Lookup` of the Huffman
- *  tables, `Refine` of the progressive refinement, `ShapeBit` of the block shapes) reach the bundle as literal numbers, never as objects read at each use: read as
+ *  tables, `Refine` of the progressive refinement, `ShapeBit` of the block shapes, `Ycc` of the colour conversion) reach the bundle as literal numbers, never as objects read at each use: read as
  *  properties, a line of the transform took 21 ns where it takes 14 (`inverse-dct-islow.ts`). The entry is bundled
  *  here with the build's own options (`scripts/build-core.ts`), so a change of bundler, of its options or of the
  *  enumerations' kind shows here, before a release. */
@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import { BUILD_OPTIONS } from "../scripts/build-core";
 
-const ENUMS = ["Islow", "IntLines", "Lookup", "Refine", "ShapeBit"];
+const ENUMS = ["Islow", "IntLines", "Lookup", "Refine", "ShapeBit", "Ycc"];
 
 const bundle = async (options: BuildOptions): Promise<string> => {
   const result = await build({ ...BUILD_OPTIONS, ...options, write: false, minify: false });
