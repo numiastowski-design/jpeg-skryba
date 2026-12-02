@@ -6,7 +6,7 @@ All notable changes to `jpeg-skryba` are written here. The format follows
 surface (`jpeg-skryba` and `jpeg-skryba/min`), a patch never does. Dates are the publication dates on the npm
 registry (UTC).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-02
 
 ### Security
 
