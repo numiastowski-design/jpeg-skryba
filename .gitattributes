@@ -1,0 +1,10 @@
+# Text is stored with LF, whatever the machine that commits.
+* text=auto eol=lf
+
+# Test pictures are real files of their format: never text, never normalised.
+*.jpg binary
+*.jpeg binary
+
+# Captured test data: compared byte for byte.
+fixtures/** -text
+*.fixture.json -text

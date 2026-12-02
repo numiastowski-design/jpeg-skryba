@@ -1,0 +1,8 @@
+# Prettier applies to the code: `npm run format:check` runs it on `src` and `scripts`.
+
+# Built output, never written by hand.
+dist/
+
+# Test pictures and expected outputs: data, kept byte for byte.
+fixtures/
+*.fixture.json

@@ -1,0 +1,75 @@
+{
+  "name": "jpeg-skryba",
+  "version": "0.1.0",
+  "description": "Decodes baseline and progressive JPEG to raw components, rendered like libjpeg-turbo, in plain TypeScript with no dependency.",
+  "keywords": [
+    "jpeg",
+    "jpg",
+    "decoder",
+    "progressive-jpeg",
+    "libjpeg-turbo",
+    "image"
+  ],
+  "license": "MIT",
+  "author": "Miksumia <contact@miksumia.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/numiastowski-design/jpeg-skryba.git"
+  },
+  "homepage": "https://github.com/numiastowski-design/jpeg-skryba#readme",
+  "bugs": {
+    "url": "https://github.com/numiastowski-design/jpeg-skryba/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./min": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.min.js"
+    }
+  },
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsx scripts/build.ts",
+    "test": "vitest run",
+    "lint": "eslint --max-warnings 0 src scripts",
+    "format:check": "prettier --check src scripts",
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit && node node_modules/typescript7/bin/tsc --noEmit",
+    "lint:pack": "publint run --strict && attw --pack . --profile esm-only",
+    "prepack": "npm run build"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "THIRD-PARTY.md"
+  ],
+  "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.5",
+    "@types/node": "26.6.11",
+    "esbuild": "0.28.2",
+    "eslint": "10.16.0",
+    "eslint-plugin-sonarjs": "4.2.3",
+    "fast-check": "4.11.0",
+    "prettier": "3.10.1",
+    "publint": "0.3.25",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "typescript7": "npm:typescript@7.0.2",
+    "vitest": "5.1.2"
+  },
+  "allowScripts": {
+    "esbuild": false
+  }
+}
