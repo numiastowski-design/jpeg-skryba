@@ -45,8 +45,20 @@ export interface JpegDecodeOptions {
    *  decoded at that size (`scaled-picture.ts`); another size is resampled, from the nearest of those above it. */
   readonly width?: number;
   readonly height?: number;
+  /** A rectangle of the output, in pixels of the size asked for: it alone is decoded and returned (`width` and
+   *  `height` of the result are its own), with the bytes it has in the whole output. Outside the output: refused,
+   *  `JpegNotHandledError` reason `output-size`. */
+  readonly region?: JpegRegion;
   readonly maxResolutionInMP?: number;
   readonly maxMemoryUsageInMB?: number;
+}
+
+/** A rectangle of pixels: its top-left corner and its size. */
+export interface JpegRegion {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 /** The raw components of a JPEG, `numComponents` bytes per pixel, before any colour conversion. */
@@ -258,19 +270,33 @@ class JpegDecode {
     for (const component of frame.components)
       this.budget.count(component.blocksPerLine * 8 * component.blocksPerColumn * 8);
     const count = frame.components.length;
-    this.outSize = { width, height };
+    const whole = { width, height };
+    const region = this.regionOf(whole);
+    this.outSize = region ?? whole;
     // A smaller size is decoded at the nearest reduced size above it, then resampled if it is not that size.
     const blockSize = blockSizeFor(frame, width, height);
+    const pixels = this.outSize.width * this.outSize.height;
     if (this.pixelStep === 0 || (count !== 1 && count !== 3)) {
-      this.budget.count(width * height * count);
-      this.output = new PictureOutput(frame, streaming, this.outSize, count, undefined, blockSize);
+      this.budget.count(pixels * count);
+      this.output = new PictureOutput(frame, streaming, whole, count, undefined, blockSize, region);
       return this.output;
     }
-    this.budget.count(width * height * this.pixelStep);
+    this.budget.count(pixels * this.pixelStep);
     this.convertedAs = this.transformFlag(count);
     const convert = rowConverterOf(count, this.convertedAs, this.pixelStep);
-    this.output = new PictureOutput(frame, streaming, this.outSize, this.pixelStep, convert, blockSize);
+    this.output = new PictureOutput(frame, streaming, whole, this.pixelStep, convert, blockSize, region);
     return this.output;
+  }
+
+  /** The region asked for, when there is one: refused unless it is a rectangle of whole pixels within `whole`. */
+  private regionOf(whole: { width: number; height: number }): JpegRegion | undefined {
+    const region = this.options.region;
+    if (region === undefined) return undefined;
+    const { x, y, width, height } = region;
+    const integers = [x, y, width, height].every((value) => Number.isSafeInteger(value));
+    if (!integers || x < 0 || y < 0 || width < 1 || height < 1 || x + width > whole.width || y + height > whole.height)
+      throw new JpegNotHandledError("output-size");
+    return { x, y, width, height };
   }
 
   private result(): RawComponents {

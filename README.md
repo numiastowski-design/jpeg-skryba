@@ -51,6 +51,10 @@ One entry, `jpeg-skryba`, and its minified twin `jpeg-skryba/min` (the same code
     picture's size, rounded up, is decoded straight at that size by smaller transforms, as libjpeg-turbo scales
     (`scale_num/scale_denom`): its bytes, in less time. Any other smaller size is decoded at the nearest of those
     sizes above it, then resampled (nearest sample); a larger size is resampled from the full size;
+  - `region`: `{ x, y, width, height }` (`JpegRegion`), a rectangle of the output, in pixels of the size asked for.
+    It alone is returned (`width` and `height` of the result are its own), with the bytes it has in the whole
+    output; the blocks outside it are neither transformed, upsampled nor converted, and the memory limit counts its
+    pixels, not the picture's. The coded data are still read to the end: a JPEG has no index of its blocks;
   - `colorTransform`: for three components without an Adobe marker, whether they are YCbCr (default `true`);
   - `maxResolutionInMP` (default 100) and `maxMemoryUsageInMB` (default 512): limits, refused beyond.
 - `decodeJpegToRgb(data: Uint8Array, options?: JpegDecodeOptions): JpegRgbImage` and
@@ -89,7 +93,8 @@ There is no other decoder behind this one. It refuses, by `JpegNotHandledError`:
   (`scan-layout`, `no-scan`); a scan before the frame (`scan-before-frame`); a second frame (`multiple-frames`);
 - a table missing where it is needed (`missing-table`), or redefined after its scan in a sequential frame
   (`table-redefined`);
-- a marker it does not know (`unknown-marker`), a zero or unsafe output size (`output-size`);
+- a marker it does not know (`unknown-marker`), a zero or unsafe output size, or a region that is not a rectangle of
+  whole pixels inside the output (`output-size`);
 - a geometry its ring of decoded lines cannot serve while resampling (`resampling-window`), a guard of its bounded
   memory.
 

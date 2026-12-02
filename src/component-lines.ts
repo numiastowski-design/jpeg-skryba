@@ -20,6 +20,12 @@ export class ComponentLines {
   /** The lines held: the newest `capacity` lines are readable. Whole block rows, so the lines of a block row
    *  follow one another in `lines`. */
   readonly capacity: number;
+  /** The blocks transformed: columns `firstColumn` to `endColumn` (excluded) of block rows `firstRow` to `endRow`
+   *  (excluded). All of them, until `need` says which samples are read. */
+  private firstColumn = 0;
+  private endColumn: number;
+  private firstRow = 0;
+  private endRow: number;
 
   private constructor(
     component: FrameComponent,
@@ -29,6 +35,8 @@ export class ComponentLines {
   ) {
     this.width = component.blocksPerLine * blockSize;
     this.capacity = blockRows * blockSize;
+    this.endColumn = component.blocksPerLine;
+    this.endRow = component.blocksPerColumn;
     this.lines = new Uint8Array(this.width * this.capacity);
   }
 
@@ -40,6 +48,21 @@ export class ComponentLines {
   /** The lines of the last `blockRows` block rows of the component. */
   static ring(component: FrameComponent, blockRows: number, blockSize = 8): ComponentLines {
     return new ComponentLines(component, blockRows, blockSize);
+  }
+
+  /** Only the samples of columns `firstColumn..lastColumn` of lines `firstLine..lastLine` will be read: the blocks
+   *  that hold none of them are not transformed, and their samples in `lines` are whatever was there. */
+  need(firstColumn: number, lastColumn: number, firstLine: number, lastLine: number): void {
+    const size = this.blockSize;
+    this.firstColumn = Math.floor(firstColumn / size);
+    this.endColumn = Math.min(this.endColumn, Math.floor(lastColumn / size) + 1);
+    this.firstRow = Math.floor(firstLine / size);
+    this.endRow = Math.min(this.endRow, Math.floor(lastLine / size) + 1);
+  }
+
+  /** Whether one of the `count` block rows from `firstBlockRow` holds a sample that is read. */
+  needsBlockRows(firstBlockRow: number, count: number): boolean {
+    return firstBlockRow < this.endRow && firstBlockRow + count > this.firstRow;
   }
 
   /** Where line `line` starts in `lines`. */
@@ -63,14 +86,15 @@ export class ComponentLines {
     for (let row = 0; row < blockRows; row += 1) {
       const blockRow = firstBlockRow + row;
       if (blockRow >= component.blocksPerColumn) return;
+      this.written = (blockRow + 1) * size;
+      if (blockRow < this.firstRow || blockRow >= this.endRow) continue;
       const first = row * component.blocksPerLineForMcu;
       const from = 64 * first;
       const to = this.offsetOf(blockRow * size);
-      for (let column = 0; column < component.blocksPerLine; column += 1) {
+      for (let column = this.firstColumn, end = this.endColumn; column < end; column += 1) {
         const shape = shapes === undefined ? SHAPE_UNKNOWN : shapes[first + column]!;
         inverse(band, from + 64 * column, this.lines, to + size * column, this.width, shape);
       }
-      this.written = (blockRow + 1) * size;
     }
   }
 }

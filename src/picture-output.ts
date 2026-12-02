@@ -18,7 +18,7 @@ import { UpsampledLines } from "./fancy-upsampling";
 import type { Frame, FrameComponent } from "./frame";
 import { createIslowInverseDct, type InverseDct } from "./inverse-dct-islow";
 import { createReducedInverseDct } from "./inverse-dct-reduced";
-import { RowEmitter, type LineSource, type ResampleSource } from "./resample";
+import { RowEmitter, type LineSource, type OutputWindow, type ResampleSource } from "./resample";
 import { scaledPicture, type BlockSize, type ScaledComponent, type ScaledPicture } from "./scaled-picture";
 
 export interface UnitMember {
@@ -56,6 +56,8 @@ export class PictureOutput {
   private readonly rowBytes: number;
   private readonly rows: number;
   private converted = 0;
+  /** Whether a component is written in place: its samples then lag the rows the emitter has written. */
+  private readonly anyInPlace: boolean;
 
   constructor(
     private readonly frame: Frame,
@@ -69,10 +71,13 @@ export class PictureOutput {
     /** The samples a side of a block of a component at the picture's resolution: 8, or fewer to decode the picture
      *  at a half, a quarter or an eighth of its size. */
     blockSize: BlockSize = 8,
+    /** The rectangle of `out` to decode, when not the whole of it: the output holds it alone. */
+    window?: OutputWindow,
   ) {
+    const held = window ?? { x: 0, y: 0, ...out };
     this.step = step;
-    this.rowBytes = out.width * step;
-    this.rows = out.height;
+    this.rowBytes = held.width * step;
+    this.rows = held.height;
     // A unit is a block row in a one-component frame, V block rows otherwise; two units are held.
     const unitRows = (component: FrameComponent) => (frame.components.length === 1 ? 1 : component.v);
     const picture = scaledPicture(frame, blockSize);
@@ -84,7 +89,8 @@ export class PictureOutput {
         transforms.set(size, size === 8 ? createIslowInverseDct() : createReducedInverseDct(size));
       return transforms.get(size)!;
     });
-    const ownSize = out.width === picture.width && out.height === picture.height;
+    // In place: the output is the whole picture at the size it is decoded at.
+    const ownSize = window === undefined && out.width === picture.width && out.height === picture.height;
     this.lines = frame.components.map((component, index) => {
       const scaled = picture.components[index]!;
       if (ownSize && scaled.scaleX === 1 && scaled.scaleY === 1) return undefined;
@@ -92,14 +98,15 @@ export class PictureOutput {
         ? ComponentLines.ring(component, 2 * unitRows(component), scaled.blockSize)
         : ComponentLines.plane(component, scaled.blockSize);
     });
-    this.data = new Uint8Array(out.width * out.height * step);
+    this.anyInPlace = this.lines.includes(undefined);
+    this.data = new Uint8Array(held.width * held.height * step);
     const sources = frame.components.map((component, index): ResampleSource => {
       const lines = this.lines[index];
       return lines === undefined
         ? { lines: NO_LINES, scaleX: 1, scaleY: 1, inPlace: true }
         : sourceOf(picture, picture.components[index]!, lines);
     });
-    this.emitter = new RowEmitter(sources, picture, out, this.data, step);
+    this.emitter = new RowEmitter(sources, picture, out, this.data, step, window);
   }
 
   /** Writes unit `unit` of a picture (a block row when `single`, an MCU row otherwise), and the output rows it
@@ -113,8 +120,18 @@ export class PictureOutput {
     this.emitter.emitReady();
     // A row is complete once the emitter has written it and the samples written in place have reached it: those
     // come a block's lines per block row, and a component written in place has every block row of the unit.
-    if (this.convert !== undefined)
-      this.convertUpTo((unit + 1) * this.picture.blockSize * (single ? 1 : this.frame.maxV));
+    if (this.convert === undefined) return;
+    const inPlace = (unit + 1) * this.picture.blockSize * (single ? 1 : this.frame.maxV);
+    this.convertUpTo(this.anyInPlace ? inPlace : this.rows);
+  }
+
+  /** Whether unit `unit` holds a sample the output reads: false only for a unit wholly outside the rectangle
+   *  decoded, which needs no writing. */
+  needsUnit(unit: number, single: boolean): boolean {
+    return this.frame.components.some((component, index) => {
+      const rows = single ? 1 : component.v;
+      return this.lines[index]?.needsBlockRows(unit * rows, rows) ?? true;
+    });
   }
 
   /** Converts the rows not yet converted that the emitter has written, below row `limit`. */

@@ -61,4 +61,19 @@ describe("the decoded lines of a component", () => {
     expect(lines.offsetOf(8)).toBe(lines.offsetOf(0));
     expect(lines.lines[lines.offsetOf(8)]).toBe(130);
   });
+
+  it("transforms only the blocks that hold a sample said to be read, and still counts every line", () => {
+    const lines = ComponentLines.plane(COMPONENT);
+    // Column 9 of line 3: the second block of the first block row, alone.
+    lines.need(9, 9, 3, 3);
+    lines.writeBand(bandOf(8, 16), 0, 1, COMPONENT, createIslowInverseDct());
+    lines.writeBand(bandOf(8, 16), 1, 1, COMPONENT, createIslowInverseDct());
+    expect(lines.written).toBe(16);
+    expect(lines.needsBlockRows(0, 1)).toBe(true);
+    expect(lines.needsBlockRows(1, 1)).toBe(false);
+    const row = (line: number): number[] => [...lines.lines.subarray(lines.offsetOf(line), lines.offsetOf(line) + 16)];
+    // The first block was not transformed (its samples stay 0), the second was; nothing of the second block row.
+    expect(row(3)).toEqual([...Array.from({ length: 8 }, () => 0), ...Array.from({ length: 8 }, () => 130)]);
+    expect(row(8)).toEqual(Array.from({ length: 16 }, () => 0));
+  });
 });

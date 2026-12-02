@@ -94,6 +94,8 @@ export class ProgressivePicture {
     });
     const units = single ? this.frame.components[0]!.blocksPerColumn : this.frame.mcusPerColumn;
     for (let unit = 0; unit < units; unit += 1) {
+      // A unit outside the rectangle decoded is neither dequantized nor transformed.
+      if (!output.needsUnit(unit, single)) continue;
       for (const { component, index, band, shape, steps, rows } of members) {
         const coefficients = this.coefficients[index]!;
         const extent = this.extent[index]!;

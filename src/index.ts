@@ -4,7 +4,7 @@
  *  pins the list. */
 
 export { convertJpegToCmyk, convertJpegToRgb, convertJpegToRgba } from "./colour";
-export { decodeJpeg, type JpegDecodeOptions, type RawComponents } from "./decode";
+export { decodeJpeg, type JpegDecodeOptions, type JpegRegion, type RawComponents } from "./decode";
 export { decodeJpegToRgb, decodeJpegToRgba } from "./decode-pixels";
 export { encodeJpegRgba, type JpegEncodeOptions } from "./encode";
 export { JpegDataError, JpegNotHandledError, type JpegDataReason, type JpegNotHandledReason } from "./errors";

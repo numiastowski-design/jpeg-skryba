@@ -8,6 +8,18 @@ registry (UTC).
 
 ## [Unreleased]
 
+### Added
+
+- Option `region` of the three decodings (`{ x, y, width, height }`, type `JpegRegion`): one rectangle of the output
+  decoded alone, as libjpeg's `jpeg_crop_scanline` and `jpeg_skip_scanlines` do (jdapistd.c). Its bytes are those of
+  the same rectangle of the whole decode (held on every built layout at every size, and measured on 3008 rectangles
+  of the 260 real files, none differing). Only the blocks that hold one of its samples, or one that the upsampling of
+  its edges reads, are transformed; the rest is neither upsampled nor converted, and the output and the memory limit
+  are the rectangle's. The coded data are read to the end. Measured over the 260 files, for the central quarter of
+  each picture: 0.58 of the time of the whole decode to components, 0.45 to RGBA; a 600 x 800 rectangle of a
+  2410 x 3340 CMYK picture: 71 ms against 124, 7 MB against 32. A region outside the output is refused, reason
+  `output-size`.
+
 ### Changed
 
 - Decoder: the output at every size smaller than the picture changes. A size of a half, a quarter or an eighth of
