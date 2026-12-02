@@ -9,7 +9,9 @@
  *  Speed: a pass whose inputs all lie within +-`INT_LIMIT` runs on 32-bit integers (`columnInt`, `rowInt`), where no sum can
  *  overflow, so the result is the exact one; any other pass takes the exact sums (`lineSums`). The lines whose seven
  *  inputs after the first are zero take libjpeg's shortcut, which gives what the full line gives; they are told from
- *  the columns of the block that hold a value, noted once while dequantizing. A coefficient is dequantized by
+ *  the shape of the block (`block-shape.ts`), which the scan notes as it writes each coefficient: reading the block
+ *  again for its zero rows, and gathering its columns while dequantizing, took 4 to 7 % of a decode (measured over
+ *  260 real pictures). A coefficient is dequantized by
  *  `Math.imul`: 16 bits times a step of at most 16 bits (T.81 B.2.4.1) stays within 32, and the plain product, a floating-point
  *  number to V8, cost a conversion at every use (9 % of a decode, measured).
  *  Tried and dropped (02/12/2026, each measured over 260 real pictures, output unchanged): shorter lines for the
@@ -19,12 +21,12 @@
  *  dequantized block kept apart from the output of pass 1, so that only the rows written are zeroed, under 1 %.
  *  NOT here: where the samples go (`component-lines.ts`). */
 
-import { ZIGZAG_TO_NATURAL } from "./zigzag";
+import { SHAPE_UNKNOWN } from "./block-shape";
 
 /** The transform of one block: `coefficients[offset .. offset + 63]` (natural order) times `quantization` (natural
  *  order), written as 64 samples into `out`: the sample of row r, column c at `outOffset + r * stride + c` (by default
- *  the 64 in a row from 0). `last`, when given, is a bound on the zigzag index of the last non-zero coefficient: the
- *  coefficients past it are not read. `step`, when given, is the distance between two samples of a row (the sample
+ *  the 64 in a row from 0). `shape`, when given, is the shape of the block (`block-shape.ts`): the
+ *  rows it does not mark are not read. `step`, when given, is the distance between two samples of a row (the sample
  *  of row r, column c is then at `outOffset + r * stride + c * step`): the samples of one component among the
  *  interleaved ones of a picture. */
 export type InverseDct = (
@@ -34,7 +36,7 @@ export type InverseDct = (
   out: Uint8Array,
   outOffset?: number,
   stride?: number,
-  last?: number,
+  shape?: number,
   step?: number,
 ) => void;
 
@@ -357,13 +359,6 @@ function firstRowBlock(
   firstValueBlock(Math.imul(coefficients[offset]!, quantization[0]!), out, outOffset, stride, step);
 }
 
-/** Indexed by a zigzag index k: the lowest row of the block that holds one of the coefficients 0..k. */
-const LAST_ROW = Uint8Array.from({ length: 64 }, (_, k) => {
-  let row = 0;
-  for (let i = 0; i <= k; i += 1) row = Math.max(row, ZIGZAG_TO_NATURAL[i]! >> 3);
-  return row;
-});
-
 /** A block holding its first coefficient only: one sample. */
 function firstValueBlock(value: number, out: Uint8Array, outOffset: number, stride: number, step: number): void {
   const sample = RANGE_LIMIT[(((value << Islow.PASS1_BITS) + Islow.FLAT_ROUND) >> Islow.FLAT_SHIFT) & 1023]!;
@@ -379,11 +374,6 @@ function firstValueBlock(value: number, out: Uint8Array, outOffset: number, stri
   }
 }
 
-/** Whether the eight coefficients from `at` are zero. */
-function isZeroRow(c: Int16Array, at: number): boolean {
-  return (c[at]! | c[at + 1]! | c[at + 2]! | c[at + 3]! | c[at + 4]! | c[at + 5]! | c[at + 6]! | c[at + 7]!) === 0;
-}
-
 /** A transform with its own work arrays (one per decode). */
 export function createIslowInverseDct(): InverseDct {
   const work: Work = {
@@ -392,23 +382,19 @@ export function createIslowInverseDct(): InverseDct {
     sums: new Float64Array(8),
   };
   const block = work.block;
-  return (coefficients, offset, quantization, out, outOffset = 0, stride = 8, last = 63, step = 1) => {
+  return (coefficients, offset, quantization, out, outOffset = 0, stride = 8, shape = SHAPE_UNKNOWN, step = 1) => {
     // Many blocks of a real picture hold their first coefficient only, or nothing under their first row: told
-    // first, from the bound when the scan gave one, then from the coefficients alone.
-    if (last === 0) {
+    // first, from the shape.
+    if (shape === 0) {
       firstValueBlock(Math.imul(coefficients[offset]!, quantization[0]!), out, outOffset, stride, step);
       return;
     }
-    // Bit r of `filled` is set when row r (1..7) holds a coefficient.
-    let filled = 0;
-    for (let row = LAST_ROW[last]!; row > 0; row -= 1)
-      if (!isZeroRow(coefficients, offset + 8 * row)) filled |= 1 << row;
-    if (filled === 0) {
+    if ((shape & 0xfe) === 0) {
       firstRowBlock(coefficients, offset, quantization, work, out, outOffset, stride, step);
       return;
     }
     // The dequantized coefficients, a row at a time and without a test per value. `wide` stays zero while all of
-    // them are within +-INT_LIMIT; `c0..c7` gather the values of each column under the first row.
+    // them are within +-INT_LIMIT.
     const v0 = Math.imul(coefficients[offset]!, quantization[0]!);
     const v1 = Math.imul(coefficients[offset + 1]!, quantization[1]!);
     const v2 = Math.imul(coefficients[offset + 2]!, quantization[2]!);
@@ -428,16 +414,8 @@ export function createIslowInverseDct(): InverseDct {
     // `wide` gathers the values, each plus INT_LIMIT: shifted once at the end, as `outside` shifts each.
     let wide = (v0 + Islow.INT_LIMIT) | (v1 + Islow.INT_LIMIT) | (v2 + Islow.INT_LIMIT) | (v3 + Islow.INT_LIMIT);
     wide |= (v4 + Islow.INT_LIMIT) | (v5 + Islow.INT_LIMIT) | (v6 + Islow.INT_LIMIT) | (v7 + Islow.INT_LIMIT);
-    let c0 = 0;
-    let c1 = 0;
-    let c2 = 0;
-    let c3 = 0;
-    let c4 = 0;
-    let c5 = 0;
-    let c6 = 0;
-    let c7 = 0;
     for (let row = 1, at = 8; row < 8; row += 1, at += 8) {
-      if (((filled >> row) & 1) === 0) {
+      if (((shape >> row) & 1) === 0) {
         for (let i = at; i < at + 8; i += 1) block[i] = 0;
         continue;
       }
@@ -458,33 +436,15 @@ export function createIslowInverseDct(): InverseDct {
       block[at + 5] = w5;
       block[at + 6] = w6;
       block[at + 7] = w7;
-      c0 |= w0;
-      c1 |= w1;
-      c2 |= w2;
-      c3 |= w3;
-      c4 |= w4;
-      c5 |= w5;
-      c6 |= w6;
-      c7 |= w7;
       wide |= (w0 + Islow.INT_LIMIT) | (w1 + Islow.INT_LIMIT) | (w2 + Islow.INT_LIMIT) | (w3 + Islow.INT_LIMIT);
       wide |= (w4 + Islow.INT_LIMIT) | (w5 + Islow.INT_LIMIT) | (w6 + Islow.INT_LIMIT) | (w7 + Islow.INT_LIMIT);
     }
     wide >>>= Islow.INT_SHIFT;
-    // Bit c of `below` is set when column c holds a value under the first row.
-    const below =
-      (c0 === 0 ? 0 : 1) |
-      (c1 === 0 ? 0 : 2) |
-      (c2 === 0 ? 0 : 4) |
-      (c3 === 0 ? 0 : 8) |
-      (c4 === 0 ? 0 : 16) |
-      (c5 === 0 ? 0 : 32) |
-      (c6 === 0 ? 0 : 64) |
-      (c7 === 0 ? 0 : 128);
+    // Bit c of `below` is set when column c may hold a value under the first row.
+    const below = shape >> 8;
     // Flat rows: no value outside the first column.
-    const flat = below <= 1 && (v1 | v2 | v3 | v4 | v5 | v6 | v7) === 0;
-    // A coefficient under the first row may still give no value (a zero quantization step).
-    if (below === 0) firstRowBlock(coefficients, offset, quantization, work, out, outOffset, stride, step);
-    else if (wide === 0) rows(work, 8, flat, columnsInt(block, below) !== 0, out, outOffset, stride, step);
+    const flat = below <= 1 && (shape & 1) === 0;
+    if (wide === 0) rows(work, 8, flat, columnsInt(block, below) !== 0, out, outOffset, stride, step);
     else {
       columnsExact(coefficients, offset, quantization, work, below);
       rows(work, 8, flat, true, out, outOffset, stride, step);

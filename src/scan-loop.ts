@@ -27,9 +27,11 @@ export interface ScanMember {
    *  for a one-component scan; zero at its start, `onUnit` clears it), or the whole MCU grid (`wholePicture`). */
   readonly band: Int16Array;
   /** One byte per block of `band`: the zigzag index of the last coefficient written in the block (0: none after the
-   *  first), so nothing past it needs reading, by a refinement or by the transform. A sequential scan sets it at
-   *  each block; the AC scans of a progressive picture only raise it. */
+   *  first), so nothing past it needs reading, by a refinement or by the transform. Kept by the AC scans of a
+   *  progressive picture, which only raise it. */
   readonly extent?: Uint8Array;
+  /** One shape per block of `band` (`block-shape.ts`), noted by a sequential scan at each block. */
+  readonly shape?: Uint16Array;
 }
 
 /** The coding of the blocks of one scan. */

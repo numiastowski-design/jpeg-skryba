@@ -7,6 +7,7 @@
  *    band, so the memory is a few block rows, not the picture).
  *  NOT here: the transform of a block (`inverse-dct-islow.ts`), the output rows (`resample.ts`). */
 
+import { SHAPE_UNKNOWN } from "./block-shape";
 import type { FrameComponent } from "./frame";
 import type { InverseDct } from "./inverse-dct-islow";
 
@@ -50,7 +51,7 @@ export class ComponentLines {
     component: FrameComponent,
     quantization: Int32Array,
     inverse: InverseDct,
-    extent?: Uint8Array,
+    shapes?: Uint16Array,
   ): void {
     for (let row = 0; row < blockRows; row += 1) {
       const blockRow = firstBlockRow + row;
@@ -59,8 +60,8 @@ export class ComponentLines {
       const from = 64 * first;
       const to = this.offsetOf(blockRow * 8);
       for (let column = 0; column < component.blocksPerLine; column += 1) {
-        const last = extent === undefined ? 63 : extent[first + column]!;
-        inverse(band, from + 64 * column, quantization, this.lines, to + 8 * column, this.width, last);
+        const shape = shapes === undefined ? SHAPE_UNKNOWN : shapes[first + column]!;
+        inverse(band, from + 64 * column, quantization, this.lines, to + 8 * column, this.width, shape);
       }
       this.written = (blockRow + 1) * 8;
     }

@@ -1,13 +1,14 @@
 /** The coding of one block of a sequential Huffman scan (T.81 F.2.2.1 DC difference, F.2.2.2 AC run-length), as
  *  jpeg-js's `decodeBaseline` reads it: the DC prediction is never bounded, and stored wrapped to 16 bits (jpeg-js
  *  keeps a plain number, we keep 32 bits: the 16 low bits are the same); a coefficient index past 63 (a run too long) is decoded and dropped; only the non-zero coefficients are written (the
- *  band starts at zero), and the index of the last one is noted (`ScanMember.extent`).
+ *  band starts at zero), and each marks its row and column in the shape of the block (`ScanMember.shape`), for the
+ *  transform.
  *  NOT here: the order of the blocks and the restarts (`scan-loop.ts`). */
 
 import type { EntropyReader } from "./entropy-reader";
 import { decodeHuffmanSymbol, peekCoefficient } from "./huffman";
 import type { BlockDecoder, ScanMember } from "./scan-loop";
-import { ZIGZAG_TO_NATURAL } from "./zigzag";
+import { ZIGZAG_PLACE_AND_SHAPE } from "./block-shape";
 
 export function sequentialBlocks(memberCount: number): BlockDecoder {
   // 32 bits hold a prediction: only its 16 low bits are ever stored.
@@ -21,9 +22,9 @@ export function sequentialBlocks(memberCount: number): BlockDecoder {
       predictors[index]! += diff;
       band[offset] = predictors[index]!;
       let k = 1;
-      let last = 0;
+      let shape = 0;
       const ac = member.ac!;
-      const zigzag = ZIGZAG_TO_NATURAL;
+      const places = ZIGZAG_PLACE_AND_SHAPE;
       while (k < 64) {
         // Most coefficients are small and their codes short: code and value come from one lookup, and so do the
         // end of the block and a run of 16 zeros (no value).
@@ -38,8 +39,9 @@ export function sequentialBlocks(memberCount: number): BlockDecoder {
           }
           k += run;
           if (k < 64) {
-            band[offset + zigzag[k]!] = whole >> 8;
-            last = k;
+            const place = places[k]!;
+            band[offset + (place & 63)] = whole >> 8;
+            shape |= place;
           }
           k += 1;
           continue;
@@ -55,12 +57,13 @@ export function sequentialBlocks(memberCount: number): BlockDecoder {
         k += run;
         const value = reader.receiveAndExtend(magnitude);
         if (k < 64) {
-          band[offset + zigzag[k]!] = value;
-          last = k;
+          const place = places[k]!;
+          band[offset + (place & 63)] = value;
+          shape |= place;
         }
         k += 1;
       }
-      if (member.extent !== undefined) member.extent[offset >> 6] = last;
+      if (member.shape !== undefined) member.shape[offset >> 6] = shape >> 6;
     },
   };
 }

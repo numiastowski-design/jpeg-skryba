@@ -37,13 +37,13 @@ describe("the decoded lines of a component", () => {
     expect([...row7]).toEqual([...Array.from({ length: 8 }, () => 129), ...Array.from({ length: 8 }, () => 130)]);
   });
 
-  it("hands each block's bound on its last coefficient to the transform: past it nothing is read", () => {
+  it("hands each block's shape to the transform: a row it does not mark is not read", () => {
     const lines = ComponentLines.plane(COMPONENT);
     const band = bandOf(8, 16);
     band[9] = 50;
     band[64 + 9] = 50;
-    // The first block is bounded to its first coefficient and comes out flat; the second, bounded past 9, does not.
-    lines.writeBand(band, 0, 1, COMPONENT, STEP_ONE, createIslowInverseDct(), Uint8Array.of(0, 63, 0));
+    // The first block, its shape that of a first value alone, comes out flat; the second, row 1 marked, does not.
+    lines.writeBand(band, 0, 1, COMPONENT, STEP_ONE, createIslowInverseDct(), Uint16Array.of(0, 0b10_0000_0010, 0));
     const row0 = [...lines.lines.subarray(lines.offsetOf(0), lines.offsetOf(0) + 16)];
     expect(row0.slice(0, 8)).toEqual(Array.from({ length: 8 }, () => 129));
     expect(new Set(row0.slice(8)).size).toBeGreaterThan(1);

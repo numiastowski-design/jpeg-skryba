@@ -218,7 +218,7 @@ class JpegDecode {
     const rows = frame.components.length === 1 ? 1 : component.v;
     const blocks = rows * component.blocksPerLineForMcu;
     const band = new Int16Array(64 * blocks);
-    return { component, index, dc, ac, quantization, band, extent: new Uint8Array(blocks) };
+    return { component, index, dc, ac, quantization, band, shape: new Uint16Array(blocks) };
   }
 
   /** The output, sized at the first scan; jpeg-js's count of its lines and output enters the budget. */

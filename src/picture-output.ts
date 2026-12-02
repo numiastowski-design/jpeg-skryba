@@ -8,6 +8,7 @@
  *  sample at its place among the interleaved ones (a sixth of a decode was spent copying them there, measured).
  *  NOT here: the decoding of the coefficients (`scan-loop.ts`, `progressive-picture.ts`), the resampling rule (`resample.ts`). */
 
+import { blockShape, SHAPE_UNKNOWN } from "./block-shape";
 import { ComponentLines } from "./component-lines";
 import { UpsampledLines } from "./fancy-upsampling";
 import type { Frame, FrameComponent } from "./frame";
@@ -23,6 +24,8 @@ export interface UnitMember {
   readonly band: Int16Array;
   /** Per block of `band`, a bound on the zigzag index of its last non-zero coefficient; absent: none known. */
   readonly extent?: Uint8Array;
+  /** Per block of `band`, its shape (`block-shape.ts`), when the scan noted it: cleared once written. */
+  readonly shape?: Uint16Array;
 }
 
 interface Size {
@@ -41,6 +44,8 @@ export class PictureOutput {
   private readonly inverse: InverseDct = createIslowInverseDct();
   /** The samples of a block that crosses the right or bottom edge of the picture, before its visible part is copied. */
   private readonly edgeBlock = new Uint8Array(64);
+  /** The shapes of the blocks of a unit of a whole picture, read from its coefficients. */
+  private shapes = new Uint16Array(0);
 
   constructor(
     private readonly frame: Frame,
@@ -70,10 +75,10 @@ export class PictureOutput {
   writeUnit(members: readonly UnitMember[], unit: number, single: boolean): void {
     for (const member of members) {
       const rows = single ? 1 : member.component.v;
-      const { band, extent } = member;
-      this.writeBand(member, band, extent, unit * rows, rows);
+      const { band, shape } = member;
+      this.writeBand(member, band, shape, unit * rows, rows);
       band.fill(0);
-      extent?.fill(0);
+      shape?.fill(0);
     }
     if (this.streaming) this.emitter.emitReady();
   }
@@ -90,8 +95,8 @@ export class PictureOutput {
         const rows = single ? 1 : component.v;
         const first = unit * rows * component.blocksPerLineForMcu;
         const band = member.band.subarray(64 * first);
-        const extent = member.extent?.subarray(first);
-        this.writeBand(member, band, extent, unit * rows, rows);
+        const shapes = this.shapesOf(band, member.extent, first, rows * component.blocksPerLineForMcu);
+        this.writeBand(member, band, shapes, unit * rows, rows);
       }
       if (this.streaming) this.emitter.emitReady();
     }
@@ -102,14 +107,14 @@ export class PictureOutput {
   private writeBand(
     member: UnitMember,
     band: Int16Array,
-    extent: Uint8Array | undefined,
+    shapes: Uint16Array | undefined,
     firstBlockRow: number,
     blockRows: number,
   ): void {
     const { component, quantization } = member;
     const lines = this.lines[member.index];
     if (lines !== undefined) {
-      lines.writeBand(band, firstBlockRow, blockRows, component, quantization, this.inverse, extent);
+      lines.writeBand(band, firstBlockRow, blockRows, component, quantization, this.inverse, shapes);
       return;
     }
     const { width, height } = this.frame;
@@ -119,16 +124,25 @@ export class PictureOutput {
       if (y >= height) return;
       const first = row * component.blocksPerLineForMcu;
       for (let column = 0, x = 0; x < width; column += 1, x += 8) {
-        const last = extent === undefined ? 63 : extent[first + column]!;
+        const shape = shapes === undefined ? SHAPE_UNKNOWN : shapes[first + column]!;
         const to = (y * width + x) * count + member.index;
         if (x + 8 <= width && y + 8 <= height)
-          this.inverse(band, 64 * (first + column), quantization, this.data, to, width * count, last, count);
+          this.inverse(band, 64 * (first + column), quantization, this.data, to, width * count, shape, count);
         else {
-          this.inverse(band, 64 * (first + column), quantization, this.edgeBlock, 0, 8, last);
+          this.inverse(band, 64 * (first + column), quantization, this.edgeBlock, 0, 8, shape);
           this.copyEdgeBlock(to, Math.min(8, width - x), Math.min(8, height - y));
         }
       }
     }
+  }
+
+  /** The shapes of the first `count` blocks of `band`, read from their coefficients; block i of `band` is block
+   *  `first + i` of `extent`. */
+  private shapesOf(band: Int16Array, extent: Uint8Array | undefined, first: number, count: number): Uint16Array {
+    if (this.shapes.length < count) this.shapes = new Uint16Array(count);
+    for (let i = 0; i < count; i += 1)
+      this.shapes[i] = blockShape(band, 64 * i, extent === undefined ? 63 : extent[first + i]!);
+    return this.shapes;
   }
 
   /** Copies the first `columns` samples of the first `rows` rows of the edge block to the output from `to`. */

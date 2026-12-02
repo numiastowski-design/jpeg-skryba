@@ -26,7 +26,7 @@ const COMPONENT: FrameComponent = {
 };
 
 describe("the blocks of a sequential scan", () => {
-  it("writes the coefficients of each block and notes the zigzag index of its last one", () => {
+  it("writes the coefficients of each block and notes its shape", () => {
     const writer = new BitWriter();
     // Block 0: DC size 2, bits 11 (+3). AC: run 0 size 1, bit 1 (+1) at k = 1; run 2 size 2, bits 00 (-3) at k = 4
     // (natural 9); end of block. Block 1: DC size 0; end of block.
@@ -44,15 +44,16 @@ describe("the blocks of a sequential scan", () => {
     for (const [value, length] of symbols) writer.write(value, length);
     writer.align();
     const band = new Int16Array(128);
-    const extent = new Uint8Array(2).fill(9);
-    const member: ScanMember = { component: COMPONENT, dc: TABLE, ac: TABLE, band, extent };
+    const shape = new Uint16Array(2).fill(9);
+    const member: ScanMember = { component: COMPONENT, dc: TABLE, ac: TABLE, band, shape };
     const reader = new EntropyReader(Uint8Array.from([...writer.bytes, 0xff, 0xd9]), 0);
     const blocks = sequentialBlocks(1);
     blocks.startInterval();
     blocks.decode(reader, member, 0, 0);
     blocks.decode(reader, member, 64, 0);
     expect([band[0], band[1], band[9], band[64]]).toEqual([3, 1, -3, 3]);
-    expect([...extent]).toEqual([4, 0]);
+    // Natural 1 lies in the first row; natural 9 in row 1 and column 1. The second block holds its first value only.
+    expect([...shape]).toEqual([0b10_0000_0011, 0]);
   });
 
   it("refuses a value whose bits run into a marker, its code read in the same lookup or not", () => {
