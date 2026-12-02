@@ -105,7 +105,7 @@ it, and each reader has its own rule. Components shorter than the size they stat
 
 The encoder refuses, by a `RangeError` whose message holds nothing of the picture: a width or a height that is not an
 integer from 1 to 65 535, pixels that are not exactly width × height × 4 bytes, a quality that is not an integer from
-1 to 100. It allocates 3 bytes per pixel besides its output.
+1 to 100. It allocates 4.5 bytes per pixel besides its output.
 
 ## Same bytes as libjpeg-turbo
 
@@ -125,11 +125,15 @@ code on extreme coefficients.
 
 ## The encoder
 
-Baseline (SOF0), YCbCr 4:2:0, the float forward DCT and the quantisation of jpeg-js 0.4.4's encoder, Huffman tables
-built from each image's own symbol counts (as libjpeg's `optimize_coding`). It is not libjpeg-turbo's encoder: its
-bytes are its own, pinned by the tests on 21 built pictures, and libjpeg-turbo reads each of those to the RGB this
-package's decoder and conversion give, byte for byte. When an image's counts would need, while a table is built, a
-code longer than the 32 bits libjpeg allows there, the image is written with the standard's example tables.
+Baseline (SOF0), YCbCr 4:2:0, written as libjpeg-turbo writes it: its colour conversion, its chroma averaging and
+edges (`jccolor.c`, `jcsample.c`, `jcprepct.c`), its accurate integer forward DCT (`jfdctint.c`, "islow", libjpeg's
+default) and its quantisation (`jcdctmgr.c`), its headers, and Huffman tables built from each image's own symbol
+counts (its `optimize_coding`) or the standard's example tables. The file is libjpeg-turbo's, byte for byte, for the
+same pixels, quality and choice of tables: the tests hold 21 built pictures to the files Pillow 12.3.0 writes over
+libjpeg-turbo 3.1.4.1 (`Image.save(quality=…, subsampling=2, optimize=…)`, with its SIMD code and without), and 76
+real pictures at four settings gave the same 304 files when it was written. When an image's counts would need, while a
+table is built, a code longer than the 32 bits libjpeg allows there, the image is written with the standard's example
+tables, where libjpeg stops.
 
 ## Principles
 

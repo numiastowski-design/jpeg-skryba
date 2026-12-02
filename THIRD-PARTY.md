@@ -13,9 +13,11 @@ table) and the fancy upsampling of `jdsample.c` (`fancy-upsampling.ts`: `h2v1`, 
 their rounding). The changes from the original files: rewritten in TypeScript, one function per original routine, our
 own memory layout and output; nothing else of libjpeg is reproduced. The colour conversion follows `jdcolor.c`
 (`colour.ts`: the tables of `build_ycc_rgb_table`, `ycc_rgb_convert`, `gray_rgb_convert`, `ycck_cmyk_convert`).
-The encoder (`encode.ts` and the files it reads) follows the IJG code too: the float forward DCT of `jfdctflt.c` as
-jpeg-js writes it (below), the quality scale of `jcparam.c`, the rounding of the RGB to YCbCr conversion of
-`jccolor.c`, and the building of a Huffman table from symbol counts of `jchuff.c` (`jpeg_gen_optimal_table`).
+The encoder (`encode.ts` and the files it reads) follows the IJG code too, as libjpeg-turbo distributes it: the
+accurate integer forward DCT of `jfdctint.c`, the quantisation of `jcdctmgr.c` (`forward-dct.ts`), the quality scale
+of `jcparam.c`, the RGB to YCbCr conversion of `jccolor.c`, the chroma averaging and edges of `jcsample.c` and
+`jcprepct.c`, the blocks past the picture of `jccoefct.c`, the headers of `jcmarker.c`, and the building of a Huffman
+table from symbol counts of `jchuff.c` (`jpeg_gen_optimal_table`).
 
 **This software is based in part on the work of the Independent JPEG Group.** Its README (`README.ijg` of
 libjpeg-turbo) states the terms, quoted here unaltered:
@@ -90,8 +92,9 @@ nearest-sample resampling to a requested size, and the memory budget. No file of
 
 ## jpeg-js 0.4.4: the encoder's arithmetic
 
-The JPEG encoder of this package (`src/encode.ts`, `src/forward-dct.ts`) is written here and keeps the arithmetic of
-jpeg-js 0.4.4's encoder: its forward DCT and its quantisation. No file of it is redistributed.
+The JPEG encoder of this package (`src/encode.ts`, `src/forward-dct.ts`) is written here. Up to 0.4.0 it kept the
+arithmetic of jpeg-js 0.4.4's encoder, its forward DCT and its quantisation; it now follows libjpeg's (above), and
+its walk of a block's coefficients is still the one written from jpeg-js. No file of it is redistributed.
 
 The encoder of jpeg-js carries this notice:
 

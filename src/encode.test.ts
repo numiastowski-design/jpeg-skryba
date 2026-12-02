@@ -1,9 +1,11 @@
-/** The encoder: the frame it declares, its bytes (pinned case by case, `fixtures/encoder-reference.json`), what
- *  libjpeg-turbo reads of them (the same file: our decoder and conversion give its RGB, byte for byte), its per-image
- *  Huffman tables, the end of its entropy-coded segment, and what it refuses.
- *  HOW THE REFERENCE WAS MADE (2026-12-02, Pillow 12.3.0 over libjpeg-turbo 3.1.4.1 with `JSIMD_FORCENONE=1`, a
- *  scratch script, not kept): each case of `ENCODER_CASES` was encoded and written to a file; `jpeg` is the sha256 of
- *  that file, `rgb` the sha256 of `Image.open(file).tobytes()` (mode RGB). */
+/** The encoder: the frame it declares, its bytes, which are libjpeg-turbo's for the same pixels, quality and choice of
+ *  tables (pinned case by case, `fixtures/encoder-reference.json`), what libjpeg-turbo reads of them (the same file:
+ *  our decoder and conversion give its RGB, byte for byte), its per-image Huffman tables, the end of its
+ *  entropy-coded segment, and what it refuses.
+ *  HOW THE REFERENCE WAS MADE (2026-12-02, Pillow 12.3.0 over libjpeg-turbo 3.1.4.1, a scratch script, not kept; the
+ *  same file with `JSIMD_FORCENONE=1` and without): the RGB of each case of `ENCODER_CASES` was saved by Pillow,
+ *  `Image.save(quality=…, subsampling=2, optimize=…)`, `optimize` true unless the case asks for the example tables;
+ *  `jpeg` is the sha256 of that file, `rgb` the sha256 of `Image.open(file).tobytes()` (mode RGB). */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -102,7 +104,7 @@ describe("encodeJpegRgba — its bytes, and what libjpeg-turbo reads of them", (
     expect(Object.keys(REFERENCE).sort()).toEqual(ENCODER_CASES.map(({ name }) => name).sort());
   });
 
-  it.each(ENCODER_CASES)("$name: the pinned bytes", ({ name, image, quality, fixedTables }) => {
+  it.each(ENCODER_CASES)("$name: libjpeg-turbo's bytes", ({ name, image, quality, fixedTables }) => {
     expect(sha256(encodeJpegRgba(image, quality, { fixedTables }))).toBe(REFERENCE[name]?.jpeg);
   });
 
@@ -149,16 +151,15 @@ describe("encodeJpegRgba — read back", () => {
 const fixedTables = (image: JpegRgbaImage, quality: number): Uint8Array =>
   encodeJpegRgba(image, quality, { fixedTables: true });
 
-/** The four DHT tables of `jpeg` (class and id byte, counts of each length, values), in file order. */
+/** The four DHT tables of `jpeg` (class and id byte, counts of each length, values), in file order: one segment each,
+ *  one after the other. */
 const dhtTables = (jpeg: Uint8Array): { id: number; counts: Uint8Array; values: Uint8Array }[] => {
-  const at = segmentAt(jpeg, 0xc4);
-  const end = at + 2 + ((jpeg[at + 2]! << 8) | jpeg[at + 3]!);
   const out: { id: number; counts: Uint8Array; values: Uint8Array }[] = [];
-  for (let p = at + 4; p < end;) {
-    const counts = jpeg.slice(p + 1, p + 17);
+  for (let at = segmentAt(jpeg, 0xc4); jpeg[at + 1] === 0xc4; at += 2 + ((jpeg[at + 2]! << 8) | jpeg[at + 3]!)) {
+    const counts = jpeg.slice(at + 5, at + 21);
     const total = counts.reduce((a, b) => a + b, 0);
-    out.push({ id: jpeg[p]!, counts, values: jpeg.slice(p + 17, p + 17 + total) });
-    p += 17 + total;
+    expect((jpeg[at + 2]! << 8) | jpeg[at + 3]!).toBe(19 + total);
+    out.push({ id: jpeg[at + 4]!, counts, values: jpeg.slice(at + 21, at + 21 + total) });
   }
   return out;
 };

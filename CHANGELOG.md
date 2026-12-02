@@ -6,6 +6,20 @@ All notable changes to `jpeg-skryba` are written here. The format follows
 surface (`jpeg-skryba` and `jpeg-skryba/min`), a patch never does. Dates are the publication dates on the npm
 registry (UTC).
 
+## [Unreleased]
+
+### Changed
+
+- Encoder: the bytes of every encoded picture change. `encodeJpegRgba` now writes the file libjpeg-turbo writes for
+  the same pixels, quality, 4:2:0 sampling and choice of tables, byte for byte: libjpeg's accurate integer forward
+  DCT (`jfdctint.c`, its default) and libjpeg-turbo's quantisation (`jcdctmgr.c`) in place of the float DCT kept from
+  jpeg-js, its chroma averaging and edges (`jcsample.c`, `jcprepct.c`), its blocks past the picture (`jccoefct.c`),
+  one DQT and one DHT segment per table (`jcmarker.c`). Proved against Pillow 12.3.0 over libjpeg-turbo 3.1.4.1 on
+  the 21 pictures of the tests, and measured on 76 real pictures at four settings: 304 files of 304 identical. Size
+  against 0.4.0 on those pictures: +0.02 % at quality 80 (−0.01 % with the example tables), +0.9 % at 50, +0.5 % at
+  95; mean PSNR 43.78 dB against 43.80 at quality 80. Same speed. The encoder holds the three components beside its
+  blocks: 4.5 bytes per pixel besides its output, where it held 3.
+
 ## [0.4.0] - 2026-12-02
 
 ### Added
