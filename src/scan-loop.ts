@@ -99,7 +99,7 @@ const RST0 = 0xffd0;
 const RST7 = 0xffd7;
 
 /** One block of a one-component scan: block `column` of block row `blockRow` of the component. */
-function decodeSingleBlock(reader: EntropyReader, plan: BlockPlan, blockRow: number, column: number): void {
+export function decodeSingleBlock(reader: EntropyReader, plan: BlockPlan, blockRow: number, column: number): void {
   const member = plan.members[0]!;
   const component = member.component;
   const row = plan.wholePicture ? blockRow : 0;
@@ -107,7 +107,7 @@ function decodeSingleBlock(reader: EntropyReader, plan: BlockPlan, blockRow: num
 }
 
 /** The blocks of one MCU of an interleaved scan: each member's `V` rows of `H` blocks, in the order of the scan. */
-function decodeMcu(reader: EntropyReader, plan: BlockPlan, mcuRow: number, mcuColumn: number): void {
+export function decodeMcu(reader: EntropyReader, plan: BlockPlan, mcuRow: number, mcuColumn: number): void {
   const { members, blocks, wholePicture } = plan;
   for (let index = 0; index < members.length; index += 1) {
     const member = members[index]!;

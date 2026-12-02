@@ -10,6 +10,20 @@ registry (UTC).
 
 ### Added
 
+- Option `tolerant` of the three decodings: a damaged or truncated JPEG read as libjpeg reads it, in place of a
+  refusal, with the list of what was read through in `warnings` (type `JpegWarning`: `truncated`,
+  `scan-data-missing`, `invalid-huffman-code`, `coefficient-overrun`, `restart-marker-misplaced`,
+  `extraneous-bytes`, `component-missing`, `coefficients-smoothed`). Missing data leave grey, as in libjpeg
+  (`insufficient_data`, jdhuff.c and jdphuff.c); restart markers are resynchronised as `jpeg_resync_to_restart` does
+  (jdmarker.c); an incomplete progressive picture is smoothed as `decompress_smooth_data` does (jdcoefct.c). Past
+  libjpeg: a segment the bytes end within stops the reading, and the picture of what came before is given. Proved
+  on 187 damaged copies of the built JPEGs and of a progressive file: libjpeg-turbo's components, byte for byte.
+  Measured on 1561 damaged copies of the 260 real pictures: 1534 identical to libjpeg-turbo, 25 read where Pillow
+  gives up, 2 refused by both, none different; the one file of the set the plain reading refuses
+  (`marker-not-found`) is read, to libjpeg-turbo's bytes. A sound stream gives the plain reading's bytes and no
+  warning (the 260 files), 8 % slower. The limits and the formats refused are the same. Without the option, nothing
+  changes.
+
 - Option `region` of the three decodings (`{ x, y, width, height }`, type `JpegRegion`): one rectangle of the output
   decoded alone, as libjpeg's `jpeg_crop_scanline` and `jpeg_skip_scanlines` do (jdapistd.c). Its bytes are those of
   the same rectangle of the whole decode (held on every built layout at every size, and measured on 3008 rectangles

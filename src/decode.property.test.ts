@@ -60,6 +60,38 @@ const damaged = fc
     return cut === null ? bytes : bytes.subarray(0, cut % bytes.length);
   });
 
+/** What a tolerant decode gave: "ok" when the components have the stated size and come with a list of warnings, the
+ *  error's name when refused by ours, or a description of anything else. */
+function tolerantOutcome(bytes: Uint8Array): string {
+  try {
+    const raw = decodeJpeg(bytes, { ...LIMITS, tolerant: true });
+    if (!Array.isArray(raw.warnings)) return "no list of warnings";
+    return raw.data.length === raw.width * raw.height * raw.numComponents ? "ok" : "wrong size";
+  } catch (error) {
+    if (error instanceof JpegDataError || error instanceof JpegNotHandledError) return "refused";
+    return `other: ${String(error)}`;
+  }
+}
+
+/** Whether the tolerant reading reads what the plain reading reads, to the same bytes when it has nothing to say. */
+function tolerantAgrees(bytes: Uint8Array): string {
+  let plain: Uint8Array;
+  try {
+    plain = decodeJpeg(bytes, LIMITS).data;
+  } catch {
+    return "nothing to agree with";
+  }
+  try {
+    const tolerant = decodeJpeg(bytes, { ...LIMITS, tolerant: true });
+    if (tolerant.data.length !== plain.length) return "another size";
+    return (tolerant.warnings ?? []).length > 0 || Buffer.compare(tolerant.data, plain) === 0
+      ? "agrees"
+      : "other bytes, no warning";
+  } catch (error) {
+    return `refused alone: ${String(error)}`;
+  }
+}
+
 describe("the decoder on damaged JPEGs", () => {
   it(
     "returns components of the stated size or refuses by its own error",
@@ -67,6 +99,32 @@ describe("the decoder on damaged JPEGs", () => {
       fc.assert(
         fc.property(damaged, (bytes) => {
           expect(["ok", "refused"]).toContain(outcome(bytes));
+        }),
+        { numRuns: fuzzRuns(300, process.env) },
+      );
+    },
+    fuzzTestTimeout(30_000, process.env),
+  );
+
+  it(
+    "read tolerantly, returns components of the stated size with its warnings, or refuses by its own error",
+    () => {
+      fc.assert(
+        fc.property(damaged, (bytes) => {
+          expect(["ok", "refused"]).toContain(tolerantOutcome(bytes));
+        }),
+        { numRuns: fuzzRuns(300, process.env) },
+      );
+    },
+    fuzzTestTimeout(30_000, process.env),
+  );
+
+  it(
+    "read tolerantly, a stream the plain reading takes is read too, to the same bytes unless a warning says why not",
+    () => {
+      fc.assert(
+        fc.property(damaged, (bytes) => {
+          expect(["agrees", "nothing to agree with"]).toContain(tolerantAgrees(bytes));
         }),
         { numRuns: fuzzRuns(300, process.env) },
       );

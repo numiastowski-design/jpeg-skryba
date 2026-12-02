@@ -14,16 +14,30 @@
  *  a block at a time, the same steps kept its state in an object read and written at every symbol. Each step is the
  *  reader's own rule, to the bit and to the refusal; the uncommon ones (a value longer than the bits loaded, a size no
  *  conforming table holds) hand the state back to the reader and take it again.
+ *  For the tolerant reading (`lenient-scan.ts`), which hands a `DamageReport`, the two things jpeg-js and libjpeg read
+ *  differently in a damaged stream are read as libjpeg reads them (`decode_mcu_slow`, jdhuff.c), and reported: bits
+ *  that are no code pass 17 bits and count as a symbol 0; a coefficient whose index is past 63 is written at
+ *  index 63. Both are tested where the plain reading already refused or dropped: nothing is added to the path of a
+ *  sound stream.
  *  NOT here: the order of the units and the restarts (`scan-loop.ts`). */
 
 import { ShapeBit, ZIGZAG_PLACE_AND_SHAPE } from "./block-shape";
 import type { EntropyReader } from "./entropy-reader";
 import { JpegDataError } from "./errors";
-import { longCodeOf, Lookup } from "./huffman";
+import { BAD_CODE_BITS, longCodeOf, Lookup } from "./huffman";
 import { IntLines } from "./inverse-dct-islow";
 import type { RunDecoder, RunMember } from "./scan-loop";
 
-export function sequentialBlocks(memberCount: number): RunDecoder {
+/** Who is told of the two things a damaged stream holds that libjpeg reads through. A block decoder handed one reads
+ *  them as libjpeg does. */
+export interface DamageReport {
+  /** Bits that are no code of the table. */
+  readonly badCode: () => void;
+  /** A coefficient whose index is past 63. */
+  readonly overrun: () => void;
+}
+
+export function sequentialBlocks(memberCount: number, damage?: DamageReport): RunDecoder {
   // 32 bits hold a prediction: only its 16 low bits are ever stored.
   const predictors = new Int32Array(memberCount);
   return {
@@ -78,8 +92,18 @@ export function sequentialBlocks(memberCount: number): RunDecoder {
               let entry = dc.lookup[ahead >> Lookup.PEEK_SHIFT]!;
               if (entry === 0) {
                 entry = longCodeOf(dc, ahead);
-                // No code: a marker within the 16 bits is refused first, as the reader refuses it.
-                if (entry === 0) throw new JpegDataError(bits < 16 ? "unexpected-marker" : "invalid-huffman-code");
+                if (entry === 0) {
+                  // No code: a marker within the 16 bits is refused first, as the reader refuses it.
+                  if (damage === undefined)
+                    throw new JpegDataError(bits < 16 ? "unexpected-marker" : "invalid-huffman-code");
+                  damage.badCode();
+                  reader.restore(window, bits, next, blocked);
+                  reader.receive(BAD_CODE_BITS);
+                  window = reader.window;
+                  bits = reader.count;
+                  next = reader.next;
+                  blocked = reader.blocked;
+                }
               }
               if (entry >> 8 > bits) throw new JpegDataError("unexpected-marker");
               bits -= entry >> 8;
@@ -142,6 +166,12 @@ export function sequentialBlocks(memberCount: number): RunDecoder {
                     band[offset + (place & 63)] = scaled;
                     shape |= place;
                     wide |= scaled + IntLines.LIMIT;
+                  } else if (damage !== undefined) {
+                    damage.overrun();
+                    const scaled = Math.imul(whole >> 8, steps[63]!);
+                    band[offset + 63] = scaled;
+                    shape |= places[63]!;
+                    wide |= scaled + IntLines.LIMIT;
                   }
                   k += 1;
                   continue;
@@ -149,8 +179,18 @@ export function sequentialBlocks(memberCount: number): RunDecoder {
                 entry = ac.lookup[ahead >> Lookup.PEEK_SHIFT]!;
                 if (entry === 0) {
                   entry = longCodeOf(ac, ahead);
-                  // No code: a marker within the 16 bits is refused first, as the reader refuses it.
-                  if (entry === 0) throw new JpegDataError(bits < 16 ? "unexpected-marker" : "invalid-huffman-code");
+                  if (entry === 0) {
+                    // No code: a marker within the 16 bits is refused first, as the reader refuses it.
+                    if (damage === undefined)
+                      throw new JpegDataError(bits < 16 ? "unexpected-marker" : "invalid-huffman-code");
+                    damage.badCode();
+                    reader.restore(window, bits, next, blocked);
+                    reader.receive(BAD_CODE_BITS);
+                    window = reader.window;
+                    bits = reader.count;
+                    next = reader.next;
+                    blocked = reader.blocked;
+                  }
                 }
                 if (entry >> 8 > bits) throw new JpegDataError("unexpected-marker");
                 bits -= entry >> 8;
@@ -180,6 +220,12 @@ export function sequentialBlocks(memberCount: number): RunDecoder {
                   const scaled = Math.imul(value, steps[place & 63]!);
                   band[offset + (place & 63)] = scaled;
                   shape |= place;
+                  wide |= scaled + IntLines.LIMIT;
+                } else if (damage !== undefined) {
+                  damage.overrun();
+                  const scaled = Math.imul(value, steps[63]!);
+                  band[offset + 63] = scaled;
+                  shape |= places[63]!;
                   wide |= scaled + IntLines.LIMIT;
                 }
                 k += 1;

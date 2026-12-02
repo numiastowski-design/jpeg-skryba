@@ -12,6 +12,7 @@ import type {
   JpegRegion,
   JpegRgbImage,
   JpegRgbaImage,
+  JpegWarning,
   RawComponents,
 } from "./index";
 
@@ -34,7 +35,11 @@ describe("the entry of jpeg-skryba", () => {
 
   it("names the types the signatures need", () => {
     const region: JpegRegion = { x: 0, y: 0, width: 1, height: 1 };
-    const options: JpegDecodeOptions = { width: 1, height: 1, region, maxMemoryUsageInMB: 1, maxResolutionInMP: 1 };
+    const limits = { maxMemoryUsageInMB: 1, maxResolutionInMP: 1 };
+    const options: JpegDecodeOptions = { width: 1, height: 1, region, tolerant: true, ...limits };
+    const warning: JpegWarning = "truncated";
+    const warned: Pick<RawComponents, "warnings"> & Pick<JpegRgbImage, "warnings"> = { warnings: [warning] };
+    expect(warned.warnings).toEqual(["truncated"]);
     const refusal: JpegFormatRefusal = "precision";
     const reason: JpegNotHandledReason = refusal;
     const header: JpegFrameHeader = { marker: 0xc0, precision: 8, components: 1, width: 1, height: 1 };

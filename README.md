@@ -45,8 +45,9 @@ jpeg.length; // bytes
 One entry, `jpeg-skryba`, and its minified twin `jpeg-skryba/min` (the same code).
 
 - `decodeJpeg(data: Uint8Array, options?: JpegDecodeOptions): RawComponents` — the raw components of the picture,
-  before any colour conversion. `RawComponents` is `{ width, height, numComponents, transform, ycck, data }`:
-  `transform` is true when three components are YCbCr, `ycck` when four components are YCCK. Options:
+  before any colour conversion. `RawComponents` is `{ width, height, numComponents, transform, ycck, data }`, and `warnings` when the tolerant
+  reading was asked for: `transform` is true when three components are YCbCr, `ycck` when four components are YCCK.
+  Options:
   - `width`, `height`: the size asked for; absent or 0, the JPEG's own. A half, a quarter or an eighth of the
     picture's size, rounded up, is decoded straight at that size by smaller transforms, as libjpeg-turbo scales
     (`scale_num/scale_denom`): its bytes, in less time. Any other smaller size is decoded at the nearest of those
@@ -55,6 +56,9 @@ One entry, `jpeg-skryba`, and its minified twin `jpeg-skryba/min` (the same code
     It alone is returned (`width` and `height` of the result are its own), with the bytes it has in the whole
     output; the blocks outside it are neither transformed, upsampled nor converted, and the memory limit counts its
     pixels, not the picture's. The coded data are still read to the end: a JPEG has no index of its blocks;
+  - `tolerant`: read the stream as libjpeg reads it, damaged or truncated ones included, in place of refusing
+    those (see "Damaged and truncated streams"); the result then carries `warnings`, a list of `JpegWarning`, empty
+    for a sound stream;
   - `colorTransform`: for three components without an Adobe marker, whether they are YCbCr (default `true`);
   - `maxResolutionInMP` (default 100) and `maxMemoryUsageInMB` (default 512): limits, refused beyond.
 - `decodeJpegToRgb(data: Uint8Array, options?: JpegDecodeOptions): JpegRgbImage` and
@@ -115,6 +119,37 @@ The encoder refuses, by a `RangeError` whose message holds nothing of the pictur
 integer from 1 to 65 535, pixels that are not exactly width × height × 4 bytes, a quality that is not an integer from
 1 to 100. It allocates 4.5 bytes per pixel besides its output.
 
+## Damaged and truncated streams
+
+By default a stream the decoder cannot follow is refused. With `tolerant: true` it is read as libjpeg reads it, and
+the picture comes with the list of what was read through, `warnings`: never a damaged picture without a word.
+
+- Coded data that end early, on a marker or with the bytes: the block being read is finished on zeros, the blocks
+  left in the restart interval stay grey, or keep what the earlier scans of a progressive picture gave them
+  (`scan-data-missing`). The end of the bytes counts as the end-of-image marker (`truncated`).
+- A restart marker missing, doubled or out of order: the reading goes on from the next one libjpeg trusts
+  (`restart-marker-misplaced`).
+- Bits that are no code (`invalid-huffman-code`), a coefficient past the end of its block (`coefficient-overrun`),
+  bytes that belong to nothing (`extraneous-bytes`), a component no scan carries (`component-missing`).
+- A progressive picture whose scans stop before its first coefficients are exact is smoothed as libjpeg smooths it
+  (`coefficients-smoothed`).
+
+- A segment the bytes end within is not read: the picture is what came before it (`truncated`). libjpeg has no
+  picture there.
+
+A sound stream read tolerantly gives the bytes of the plain reading and an empty list, in about 8 % more time
+(measured on 260 real pictures). A changed stream that is still whole and well formed cannot be told from a sound
+one: it is read without a warning, by libjpeg too. The limits refuse as in the plain reading, and so does a format the
+decoder does not take; a stream cut before its first scan has no picture and is refused.
+
+What the tests prove against libjpeg-turbo 3.1.4.1 (C code, through Pillow 12.3.0): on 183 damaged copies of the 19
+built JPEGs (cut at three places, bytes changed, zeroed or removed, a marker dropped in, restart markers removed,
+renumbered, doubled, intervals emptied) and 4 cuts of a progressive file libjpeg-turbo wrote, the tolerant reading
+gives libjpeg-turbo's components, byte for byte; 5 more cuts of that file, which Pillow gives up on, give a picture
+and say it is cut. Measured when it was written, on 1561 damaged copies of the 260 real pictures (cut at a quarter, a
+half and three quarters, one bit changed, 24 bytes randomised): 1534 read to libjpeg-turbo's bytes, 25 read here
+that Pillow refuses, 2 refused by both, none read to other bytes.
+
 ## Same bytes as libjpeg-turbo
 
 The components are rendered as libjpeg renders them: its accurate integer inverse DCT (`jidctint.c`, "islow") and its
@@ -125,9 +160,10 @@ on its C code (`JSIMD_FORCENONE=1`) through Pillow 12.3.0:
 
 - on 19 JPEGs the tests build — grey, YCbCr 4:2:0, 4:2:2, 4:4:4 and 4:4:0, RGB, CMYK, YCCK, restart intervals,
   non-interleaved scans, extended sequential and progressive frames — at their own size;
-- on the JPEG file of `fixtures/`, at its own size.
+- on the two JPEG files of `fixtures/`, one baseline, one progressive with successive approximation, at their own
+  size.
 
-At a half, a quarter and an eighth of their size, rounded up, the same 19 JPEGs and the file give libjpeg-turbo's
+At a half, a quarter and an eighth of their size, rounded up, the same 19 JPEGs and the files give libjpeg-turbo's
 scaled decode, byte for byte (its reduced inverse DCTs, `jidctred.c`, and its choice of a block size per component,
 `jdmaster.c`): Pillow's `draft()` sizes. So did the 259 real pictures of the measurement set this decoder reads, at
 those three sizes and at half their size rounded down, when the reduced decoding was written (962 decodes). The other
@@ -154,7 +190,8 @@ tables, where libjpeg stops.
 
 - **Deterministic.** Same bytes, same output.
 - **Every input is hostile.** A malformed stream or a limit refuses with a named reason; the tests feed the decoder
-  damaged JPEGs and accept nothing but components of the stated size or one of its two errors.
+  damaged JPEGs and accept nothing but components of the stated size or one of its two errors, in the plain reading
+  and in the tolerant one.
 - **It talks to nobody.** No network, no filesystem.
 
 ## Versioning

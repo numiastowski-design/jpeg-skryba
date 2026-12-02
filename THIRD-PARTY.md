@@ -12,7 +12,11 @@ accurate integer inverse DCT of `jidctint.c` (`inverse-dct-islow.ts`: its algori
 table), the reduced inverse DCTs of `jidctred.c` (`inverse-dct-reduced.ts`: `jpeg_idct_4x4`, `jpeg_idct_2x2`,
 `jpeg_idct_1x1` and their constants) with the block size per component of `jdmaster.c` (`scaled-picture.ts`), and the fancy upsampling of `jdsample.c` (`fancy-upsampling.ts`: `h2v1`, `h2v2` and `h1v2` triangle filters and
 their rounding). The changes from the original files: rewritten in TypeScript, one function per original routine, our
-own memory layout and output; nothing else of libjpeg is reproduced. The colour conversion follows `jdcolor.c`
+own memory layout and output; nothing else of libjpeg is reproduced. The tolerant reading of a damaged stream follows `jdhuff.c` and `jdphuff.c` (`lenient-scan.ts`,
+`progressive-blocks.ts`: the zeros read past the data, `insufficient_data`, the reading of an invalid code, the AC
+refinement of `decode_mcu_AC_refine`), `jdmarker.c` (`next_marker`, `read_restart_marker`, `jpeg_resync_to_restart`)
+and `jdcoefct.c` (`block-smoothing.ts`: `smoothing_ok` and the estimates and weights of `decompress_smooth_data`).
+The colour conversion follows `jdcolor.c`
 (`colour.ts`: the tables of `build_ycc_rgb_table`, `ycc_rgb_convert`, `gray_rgb_convert`, `ycck_cmyk_convert`).
 The encoder (`encode.ts` and the files it reads) follows the IJG code too, as libjpeg-turbo distributes it: the
 accurate integer forward DCT of `jfdctint.c`, the quantisation of `jcdctmgr.c` (`forward-dct.ts`), the quality scale

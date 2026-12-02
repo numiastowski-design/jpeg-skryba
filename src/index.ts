@@ -7,6 +7,12 @@ export { convertJpegToCmyk, convertJpegToRgb, convertJpegToRgba } from "./colour
 export { decodeJpeg, type JpegDecodeOptions, type JpegRegion, type RawComponents } from "./decode";
 export { decodeJpegToRgb, decodeJpegToRgba } from "./decode-pixels";
 export { encodeJpegRgba, type JpegEncodeOptions } from "./encode";
-export { JpegDataError, JpegNotHandledError, type JpegDataReason, type JpegNotHandledReason } from "./errors";
+export {
+  JpegDataError,
+  JpegNotHandledError,
+  type JpegDataReason,
+  type JpegNotHandledReason,
+  type JpegWarning,
+} from "./errors";
 export type { JpegRgbImage, JpegRgbaImage } from "./image";
 export { findJpegFormatRefusal, readJpegFrame, type JpegFormatRefusal, type JpegFrameHeader } from "./format";

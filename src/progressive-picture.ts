@@ -16,18 +16,36 @@
  *  (`picture-output.ts`). */
 
 import { LAST_ROW, ShapeBit } from "./block-shape";
-import { JpegNotHandledError } from "./errors";
+import { SMOOTHED_COEFFICIENTS, smoothBlock, smoothingApplies, type ScanPrecision } from "./block-smoothing";
+import { JpegNotHandledError, type JpegWarning } from "./errors";
 import type { Frame } from "./frame";
 import type { HuffmanTable } from "./huffman";
 import { IntLines } from "./inverse-dct-islow";
 import type { PictureOutput } from "./picture-output";
-import { acFirstBlocks, acRefineBlocks, dcFirstBlocks, dcRefineBlocks } from "./progressive-blocks";
+import { decodeScanLeniently } from "./lenient-scan";
+import {
+  acFirstBlocks,
+  acRefineBlocks,
+  acRefineBlocksAsLibjpeg,
+  dcFirstBlocks,
+  dcRefineBlocks,
+} from "./progressive-blocks";
 import { decodeScan, type BlockDecoder, type ScanMember } from "./scan-loop";
 import type { ScanHeader } from "./segments";
+import type { DamageReport } from "./sequential-block";
+
+/** What libjpeg takes for the precision of every coefficient before a second scan is read. */
+const UNKNOWN = new Int32Array(64).fill(-1);
 
 export interface HuffmanTables {
   readonly dc: readonly (HuffmanTable | undefined)[];
   readonly ac: readonly (HuffmanTable | undefined)[];
+}
+
+/** What the tolerant reading hands a scan: who is told what was read through. */
+export interface LenientReading {
+  readonly warn: (warning: JpegWarning) => void;
+  readonly damage: DamageReport;
 }
 
 export class ProgressivePicture {
@@ -36,21 +54,32 @@ export class ProgressivePicture {
   private readonly coefficients: Int16Array[];
   /** Per component, how far the AC scans have written each block (`ScanMember.extent`). */
   private readonly extent: Uint8Array[];
+  /** For the tolerant reading: per component, what its scans gave of its first coefficients (libjpeg's `coef_bits`,
+   *  kept as `start_pass_phuff_decoder` of jdphuff.c keeps them), the scans read, and the last row of MCUs the last
+   *  scan reached with data. */
+  private readonly precision: ScanPrecision[];
+  private scansRead = 0;
+  private lastGoodRow = 0;
+  /** The quantization steps the picture is written with, per component, while it is written. */
+  private steps: Int32Array[] = [];
 
   constructor(private readonly frame: Frame) {
     this.coefficients = frame.components.map(
       (component) => new Int16Array(component.blocksPerLineForMcu * component.blocksPerColumnForMcu * 64),
     );
     this.extent = this.coefficients.map((coefficients) => new Uint8Array(coefficients.length / 64));
+    this.precision = frame.components.map(() => ({ bits: new Int32Array(64).fill(-1), previous: new Int32Array(64) }));
   }
 
-  /** Decodes the scan whose coded data starts at `offset`; returns the offset of the marker that ended it. */
+  /** Decodes the scan whose coded data starts at `offset`; returns the offset of the marker that ended it. With
+   *  `lenient`, the scan is read as libjpeg reads a damaged one (`lenient-scan.ts`). */
   decodeScan(
     data: Uint8Array,
     offset: number,
     header: ScanHeader,
     tables: HuffmanTables,
     resetInterval: number | undefined,
+    lenient?: LenientReading,
   ): number {
     const dcScan = header.spectralStart === 0;
     const first = header.approximationHigh === 0;
@@ -66,22 +95,41 @@ export class ProgressivePicture {
     });
     if (members.length === 0 || new Set(members.map((member) => member.index)).size !== members.length)
       throw new JpegNotHandledError("scan-layout");
-    const result = decodeScan(data, offset, {
-      frame: this.frame,
-      members,
-      resetInterval,
-      blocks: blocksOf(header, members.length),
-      wholePicture: true,
-      onUnit: () => undefined,
-    });
+    const plan = { frame: this.frame, members, resetInterval, wholePicture: true, onUnit: () => undefined };
     for (const member of members) this.scanned.add(member.index);
+    if (lenient === undefined)
+      return decodeScan(data, offset, { ...plan, blocks: blocksOf(header, members.length) }).offset;
+    this.notePrecision(header, members);
+    const blocks = blocksOf(header, members.length, lenient.damage);
+    const result = decodeScanLeniently(data, offset, { ...plan, blocks }, lenient.warn);
+    this.lastGoodRow = result.lastGoodRow;
     return result.offset;
+  }
+
+  /** What libjpeg notes at the start of a progressive scan (`start_pass_phuff_decoder`): for each component of the
+   *  scan, the bit position each coefficient of its band is now known to, and what it was before. A scan whose band
+   *  or bit positions libjpeg stops on is read here as the plain reading reads it, its band kept within the block. */
+  private notePrecision(header: ScanHeader, members: readonly { readonly index: number }[]): void {
+    const { spectralStart: ss, approximationLow: al } = header;
+    const se = Math.min(header.spectralEnd, 63);
+    this.scansRead += 1;
+    for (const { index } of members) {
+      const { bits, previous } = this.precision[index]!;
+      for (let k = Math.min(ss, 1); k <= Math.max(se, SMOOTHED_COEFFICIENTS - 1); k += 1)
+        previous[k] = this.scansRead > 1 ? bits[k]! : 0;
+      for (let k = ss; k <= se; k += 1) bits[k] = al;
+    }
   }
 
   /** Writes every component into `output`, dequantized with `quantization` (the tables as they stand at the end),
    *  unit by unit (a block row of a one-component frame, an MCU row otherwise): with a streaming output only a ring
-   *  of lines is kept. */
-  writeTo(output: PictureOutput, quantization: readonly (Int32Array | undefined)[]): void {
+   *  of lines is kept. With `warn` (the tolerant reading), a picture whose scans stopped early is smoothed as libjpeg
+   *  smooths it (`block-smoothing.ts`), and `warn` is told. */
+  writeTo(
+    output: PictureOutput,
+    quantization: readonly (Int32Array | undefined)[],
+    warn?: (warning: JpegWarning) => void,
+  ): void {
     const single = this.frame.components.length === 1;
     const members = this.frame.components.map((component, index) => {
       const steps = quantization[component.quantizationId];
@@ -93,6 +141,11 @@ export class ProgressivePicture {
       return { component, index, band, shape: shapes, steps, rows };
     });
     const units = single ? this.frame.components[0]!.blocksPerColumn : this.frame.mcusPerColumn;
+    this.steps = members.map((member) => member.steps);
+    const smoothed = warn !== undefined && smoothingApplies(this.precision, this.steps);
+    if (smoothed) warn("coefficients-smoothed");
+    const work = new Int16Array(64);
+    const window = new Int32Array(25);
     for (let unit = 0; unit < units; unit += 1) {
       // A unit outside the rectangle decoded is neither dequantized nor transformed.
       if (!output.needsUnit(unit, single)) continue;
@@ -105,6 +158,11 @@ export class ProgressivePicture {
           for (let column = 0; column < component.blocksPerLine; column += 1) {
             const block = row * perLine + column;
             const source = unit * rows * perLine + block;
+            if (smoothed) {
+              this.smoothInto(work, window, index, unit * rows + row, column);
+              shape[block] = dequantizeShaped(work, 0, 63, steps, band, 64 * block);
+              continue;
+            }
             shape[block] = dequantizeShaped(coefficients, 64 * source, extent[source]!, steps, band, 64 * block);
           }
         }
@@ -112,6 +170,45 @@ export class ProgressivePicture {
       output.writeUnit(members, unit, single);
     }
   }
+
+  /** Copies into `work` the block of column `column` of block row `blockRow` of component `index`, its first
+   *  coefficients estimated from the first values of the blocks around it (`window`, filled here: a column standing
+   *  for the one it lacks at the left and at the right of the component). The rows the last scan did not reach with
+   *  data are judged by what was known before that scan (libjpeg's `last_good_iMCU_row`). */
+  private smoothInto(work: Int16Array, window: Int32Array, index: number, blockRow: number, column: number): void {
+    const component = this.frame.components[index]!;
+    const coefficients = this.coefficients[index]!;
+    const perLine = component.blocksPerLineForMcu;
+    const lastColumn = component.blocksPerLine - 1;
+    const rows = neighbourRows(this.frame, component, blockRow);
+    for (let i = 0; i < 5; i += 1)
+      for (let j = 0; j < 5; j += 1) {
+        const at = Math.min(Math.max(column + j - 2, 0), lastColumn);
+        window[5 * i + j] = coefficients[64 * (rows[i]! * perLine + at)]!;
+      }
+    const from = 64 * (blockRow * perLine + column);
+    work.set(coefficients.subarray(from, from + 64));
+    const precision = this.precision[index]!;
+    const reached = Math.floor(blockRow / component.v) <= this.lastGoodRow;
+    // Before the second scan, libjpeg holds nothing of what was known earlier: every coefficient counts as unknown.
+    const before = this.scansRead > 1 ? precision.previous : UNKNOWN;
+    smoothBlock(work, window, reached ? precision.bits : before, this.steps[index]!);
+  }
+}
+
+/** For `ProgressivePicture.smoothInto`: the block rows libjpeg reads around block row `blockRow` of `component`
+ *  (`decompress_smooth_data`: `prev_prev_block_row` to `next_next_block_row`), from two above to two below, a row
+ *  standing for the one it lacks at the top and at the bottom of the picture. libjpeg counts the rows of the last
+ *  row of MCUs with that row's own count of block rows: kept, for the same neighbours. */
+function neighbourRows(frame: Frame, component: Frame["components"][number], blockRow: number): number[] {
+  const mcuRow = Math.floor(blockRow / component.v);
+  const last = mcuRow >= frame.mcusPerColumn - 1;
+  const blockRows = last ? component.blocksPerColumn % component.v || component.v : component.v;
+  const counted = mcuRow * blockRows + (blockRow % component.v);
+  const total = blockRows * frame.mcusPerColumn;
+  const above = counted > 0 ? blockRow - 1 : blockRow;
+  const below = counted < total - 1 ? blockRow + 1 : blockRow;
+  return [counted > 1 ? blockRow - 2 : above, above, blockRow, below, counted < total - 2 ? blockRow + 2 : below];
 }
 
 /** Writes the block of coefficients at `from`, each times its step, into `values` at `to`, as far as the transform
@@ -203,11 +300,15 @@ export function dequantizeShaped(
   return shape | low | high | range;
 }
 
-function blocksOf(header: ScanHeader, memberCount: number): BlockDecoder {
+/** The coding of the blocks of a scan; with `damage`, read as libjpeg reads a damaged stream. */
+function blocksOf(header: ScanHeader, memberCount: number, damage?: DamageReport): BlockDecoder {
   const { spectralStart, spectralEnd, approximationHigh, approximationLow } = header;
   if (spectralStart === 0)
-    return approximationHigh === 0 ? dcFirstBlocks(memberCount, approximationLow) : dcRefineBlocks(approximationLow);
-  return approximationHigh === 0
-    ? acFirstBlocks(spectralStart, spectralEnd, approximationLow)
-    : acRefineBlocks(spectralStart, spectralEnd, approximationLow);
+    return approximationHigh === 0
+      ? dcFirstBlocks(memberCount, approximationLow, damage)
+      : dcRefineBlocks(approximationLow);
+  if (approximationHigh === 0) return acFirstBlocks(spectralStart, spectralEnd, approximationLow, damage);
+  return damage === undefined
+    ? acRefineBlocks(spectralStart, spectralEnd, approximationLow)
+    : acRefineBlocksAsLibjpeg(spectralStart, spectralEnd, approximationLow, damage);
 }

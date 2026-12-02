@@ -13,14 +13,19 @@
  *  Memory: a baseline scan holds no coefficient of the whole picture; when its first scan holds every component, rows
  *  are written as each MCU row is decoded (`picture-output.ts`). A progressive frame keeps its coefficients until its
  *  last scan (`progressive-picture.ts`), then writes its rows through the same ring of lines.
+ *  Asked to be tolerant, it reads a stream as libjpeg reads a damaged one, one rule at a time where the two differ
+ *  (`lenient-scan.ts` for the coded data, `readSegmentsLeniently` for the markers, `block-smoothing.ts` for a
+ *  progressive picture left incomplete), and returns what it read through with the picture: a sound stream gives the
+ *  bytes of the plain reading (held on every layout, `decode-tolerant.test.ts`).
  *  NOT here: the scans (`scan-loop.ts`), the segments (`segments.ts`), the budget (`memory-budget.ts`). */
 
 import { rowConverterOf } from "./colour-rows";
 import { decodeScan, type RunMember } from "./scan-loop";
-import { sequentialBlocks } from "./sequential-block";
-import { JpegDataError, JpegNotHandledError } from "./errors";
+import { sequentialBlocks, type DamageReport } from "./sequential-block";
+import { JpegDataError, JpegNotHandledError, type JpegWarning } from "./errors";
 import { frameGeometry, type Frame } from "./frame";
 import type { HuffmanTable } from "./huffman";
+import { decodeScanLeniently, markerFrom } from "./lenient-scan";
 import { MemoryBudget } from "./memory-budget";
 import { PictureOutput, type UnitMember } from "./picture-output";
 import { blockSizeFor } from "./scaled-picture";
@@ -49,6 +54,10 @@ export interface JpegDecodeOptions {
    *  `height` of the result are its own), with the bytes it has in the whole output. Outside the output: refused,
    *  `JpegNotHandledError` reason `output-size`. */
   readonly region?: JpegRegion;
+  /** Read the stream as libjpeg reads it, damaged or truncated ones included, in place of refusing those: the
+   *  picture comes with a list of `warnings` (empty for a sound stream, whose bytes are the plain reading's), grey
+   *  where data are missing. The limits refuse as without it. */
+  readonly tolerant?: boolean;
   readonly maxResolutionInMP?: number;
   readonly maxMemoryUsageInMB?: number;
 }
@@ -71,6 +80,9 @@ export interface RawComponents {
   /** Three components: true when the data are YCbCr, to convert to RGB. */
   readonly transform: boolean;
   readonly data: Uint8Array;
+  /** Present when the tolerant reading was asked for: what it read through, each named once, in the order met;
+   *  empty when the stream is sound. */
+  readonly warnings?: readonly JpegWarning[];
 }
 
 /** How wide a pixel the decode writes: 0 for the raw components, 3 for RGB, 4 for RGBA. */
@@ -95,6 +107,16 @@ const isSkippedBlock = (marker: number): boolean => (marker >= 0xffe0 && marker 
 const isOtherFrame = (marker: number): boolean =>
   marker >= 0xffc3 && marker <= 0xffcf && marker !== 0xffc4 && marker !== 0xffc8 && marker !== 0xffcc;
 
+/** The bytes the segment of marker `code` takes from `offset`, its length field included: the bytes its fields
+ *  hold for a frame or scan header, which are read by their fields (`segments.ts`), its declared length otherwise. */
+function segmentBytes(data: Uint8Array, offset: number, code: number): number {
+  if (code === 0xda) return 6 + 2 * (data[offset + 2] ?? 0);
+  if (code === 0xdd || code === 0xdc) return 4;
+  if (code >= 0xc0 && code <= 0xcf && code !== 0xc4 && code !== 0xc8 && code !== 0xcc)
+    return 8 + 3 * (data[offset + 7] ?? 0);
+  return ((data[offset] ?? 0) << 8) | (data[offset + 1] ?? 0);
+}
+
 class JpegDecode {
   private readonly quantization: (Int32Array | undefined)[] = [];
   private readonly usedQuantization = new Set<number>();
@@ -111,19 +133,57 @@ class JpegDecode {
   private work: WorkBudget | undefined;
   /** The transform the rows were converted with, once the output is started for RGB or RGBA. */
   private convertedAs: boolean | undefined;
+  /** What a tolerant reading read through, each once. */
+  private readonly warnings: JpegWarning[] = [];
+  private readonly warn = (warning: JpegWarning): void => {
+    if (!this.warnings.includes(warning)) this.warnings.push(warning);
+  };
+  private readonly damage: DamageReport = {
+    badCode: () => this.warn("invalid-huffman-code"),
+    overrun: () => this.warn("coefficient-overrun"),
+  };
+  /** Whether the stream is read as libjpeg reads a damaged one (`JpegDecodeOptions.tolerant`). */
+  private readonly lenient: boolean;
 
   constructor(
     private readonly cursor: SegmentCursor,
     private readonly options: JpegDecodeOptions,
     private readonly pixelStep: PixelStep = 0,
   ) {
+    this.lenient = options.tolerant === true;
     this.budget = new MemoryBudget((options.maxMemoryUsageInMB ?? DEFAULT_MAX_MEMORY_MB) * 1024 * 1024);
   }
 
   run(): RawComponents {
     if (this.cursor.uint16() !== SOI) throw new JpegDataError("start-of-image");
-    for (let marker = this.cursor.uint16(); marker !== EOI; marker = this.cursor.uint16()) this.readSegment(marker);
+    if (this.lenient) this.readSegmentsLeniently();
+    else
+      for (let marker = this.cursor.uint16(); marker !== EOI; marker = this.cursor.uint16()) this.readSegment(marker);
     return this.result();
+  }
+
+  /** The segments as libjpeg finds them in a damaged stream (`read_markers` and `next_marker`, jdmarker.c): bytes
+   *  that are no marker are passed over, a restart marker outside a scan too, and the end of the bytes ends the
+   *  picture as an end-of-image marker does. */
+  private readSegmentsLeniently(): void {
+    const cursor = this.cursor;
+    for (;;) {
+      const marker = markerFrom(cursor.data, cursor.offset);
+      if (marker.offset > cursor.offset) this.warn("extraneous-bytes");
+      if (marker.ended) this.warn("truncated");
+      cursor.offset = marker.after;
+      if (marker.ended || marker.code === (EOI & 0xff)) return;
+      const parameterless = (marker.code >= 0xd0 && marker.code <= 0xd7) || marker.code === 0x01;
+      if (parameterless) continue;
+      // A segment the bytes end within is not read: what came before it is the picture. libjpeg has no rule of its
+      // own here: its reader is handed an end-of-image marker for the bytes that are missing (`fill_input_buffer`,
+      // jdatasrc.c), and reads it as the segment's own.
+      if (cursor.offset + segmentBytes(cursor.data, cursor.offset, marker.code) > cursor.data.length) {
+        this.warn("truncated");
+        return;
+      }
+      this.readSegment(0xff00 | marker.code);
+    }
   }
 
   private readSegment(marker: number): void {
@@ -203,6 +263,7 @@ class JpegDecode {
     const frame = this.frame;
     if (frame === undefined) throw new JpegNotHandledError("scan-before-frame");
     this.work!.charge(header);
+    const lenient = this.lenient;
     if (this.progressive !== undefined) {
       const tables = { dc: this.dcTables, ac: this.acTables };
       this.cursor.offset = this.progressive.decodeScan(
@@ -211,6 +272,7 @@ class JpegDecode {
         header,
         tables,
         this.resetInterval,
+        lenient ? { warn: this.warn, damage: this.damage } : undefined,
       );
       return;
     }
@@ -232,18 +294,37 @@ class JpegDecode {
         member.shape.fill(0);
       }
     };
+    const plan = { frame, members, resetInterval: this.resetInterval, onUnit };
+    if (lenient) {
+      const runs = sequentialBlocks(members.length, this.damage);
+      this.cursor.offset = decodeScanLeniently(
+        this.cursor.data,
+        this.cursor.offset,
+        { ...plan, runs },
+        this.warn,
+      ).offset;
+      return;
+    }
     const result = decodeScan(this.cursor.data, this.cursor.offset, {
-      frame,
-      members,
-      resetInterval: this.resetInterval,
+      ...plan,
       runs: sequentialBlocks(members.length),
-      onUnit,
     });
     // The units the scan did not reach (it ended on another marker) keep zero coefficients, as there.
     const first = members[0]!.component;
     const units = single ? first.blocksPerColumn : frame.mcusPerColumn;
     for (let unit = result.unitsCompleted; unit < units; unit += 1) onUnit(unit);
     this.cursor.offset = result.offset;
+  }
+
+  /** For the tolerant reading of a sequential picture: the components no scan carried, written with zero
+   *  coefficients, as libjpeg leaves them. */
+  private writeMissingComponents(frame: Frame): void {
+    for (const [index, component] of frame.components.entries()) {
+      if (this.scanned.has(index)) continue;
+      const band = new Int32Array(64 * component.blocksPerLineForMcu);
+      const member = { component, index, band, shape: new Int32Array(component.blocksPerLineForMcu) };
+      for (let unit = 0; unit < component.blocksPerColumn; unit += 1) this.output!.writeUnit([member], unit, true);
+    }
   }
 
   private memberOf(frame: Frame, selector: ScanComponentHeader): SequentialMember {
@@ -306,12 +387,19 @@ class JpegDecode {
     if (count === 4 && this.adobeTransform === undefined) throw new JpegNotHandledError("adobe-marker-missing");
     const scanned = this.progressive?.scanned ?? this.scanned;
     if (scanned.size === 0) throw new JpegNotHandledError("no-scan");
-    if (scanned.size !== count) throw new JpegNotHandledError("scan-layout");
-    if (this.progressive !== undefined) this.progressive.writeTo(this.startOutput(frame, true), this.quantization);
+    const lenient = this.lenient;
+    if (scanned.size !== count) {
+      if (!lenient) throw new JpegNotHandledError("scan-layout");
+      this.warn("component-missing");
+      if (this.progressive === undefined) this.writeMissingComponents(frame);
+    }
+    if (this.progressive !== undefined)
+      this.progressive.writeTo(this.startOutput(frame, true), this.quantization, lenient ? this.warn : undefined);
     const transform = this.transformFlag(count);
     if (this.convertedAs !== undefined && this.convertedAs !== transform) throw new ColourDecidedLate();
     const data = this.output!.finish();
-    return { ...this.outSize, numComponents: count, ycck: count === 4 && transform, transform, data };
+    const decoded = { ...this.outSize, numComponents: count, ycck: count === 4 && transform, transform, data };
+    return lenient ? { ...decoded, warnings: this.warnings } : decoded;
   }
 
   /** The colour transform as jpeg-js decided it: the Adobe marker's code when there is one; otherwise,

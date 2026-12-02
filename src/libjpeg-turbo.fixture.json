@@ -21,6 +21,28 @@
         "components": "c41f32879d0cc320dc01579e501bec41f61fe142998e7a19ccb2b0abf19f1763",
         "rgb": "11a07f63830917bd865beef9d38ca9a78582056f3c813a282d7c34844186d652"
       }
+    },
+    "fixtures/ours-progressive-64x48.jpg": {
+      "native": {
+        "components": "510437f6d67100a57861157fd9b140585c72701d09e9750e76df70b4543b7ad5",
+        "rgb": "a71c305175de48cf6082633f8ef92865b10c8927bb3a85574a6aa6f05f1eec69"
+      },
+      "32x24": {
+        "components": "4a36286a99a0ef5f22b0b1c5caf136be4b787e3cd4dfb822578249a9557c10a2",
+        "rgb": "ee9e91bece9a0789b7b18b62e821f7ba475e0fe6c5566972427592cfa62b2757"
+      },
+      "16x12": {
+        "components": "0b413cd83feafee4233b06e6cefbd046aaaa91e5e2bbe2f2affa14882ad1c0a4",
+        "rgb": "dced48a45ca8669379bf06196b68a923a575c8793c1514a47dd36fec6597dde7"
+      },
+      "8x6": {
+        "components": "d7b4f533e90d1e83e9fa7d884c5d10b9e8402a9879a3f6b2d782be3acfa37b98",
+        "rgb": "ba93b7e5395eddbdf7c3c35daea717227f651114dcd15ac06e7f1381fa97e67b"
+      },
+      "96x72": {
+        "components": "eaba71380df2b0ea77621793228880b7f41bf6e3641d786cc151b16e52906f59",
+        "rgb": "2e7b07c50295bd4cd006c0d75f9f176cc2b021055f6efa747d316789f50b5a4a"
+      }
     }
   },
   "layouts": {
