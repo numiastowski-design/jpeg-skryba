@@ -18,7 +18,12 @@
  *  blocks whose values lie in their first two or four rows or columns (two general blocks in three), 9 or 4
  *  multiplications instead of 12, no gain: the time of a line is in its eight stores and range-limit reads, not in
  *  its arithmetic; a row stored as two 32-bit words instead of eight bytes, 1 %, not worth a second byte order; the
- *  dequantized block kept apart from the output of pass 1, so that only the rows written are zeroed, under 1 %.
+ *  dequantized block kept apart from the output of pass 1, so that only the rows written are zeroed, under 1 %; a
+ *  flat block and a flat row written as 32-bit words (the sample times 0x01010101, the same word in either byte
+ *  order) where their samples follow one another from a word boundary, bytes otherwise: 1 to 3 % slower over the
+ *  set in three runs, never faster. One block in thirteen is a flat one with samples side by side (7.8 % of 4.7
+ *  million blocks, counted); six times as many flat blocks (48.9 %) are written a step apart, among the interleaved
+ *  samples of the output, where no word holds them; and every block paid for the view and its tests.
  *  NOT here: where the samples go (`component-lines.ts`). */
 
 import { SHAPE_UNKNOWN } from "./block-shape";
