@@ -1,0 +1,33 @@
+/** The public surface of the package: the values the entry exports, by name, and nothing more. A new export is a
+ *  decision, written here first. The types are held by `npm run typecheck` on this file's type imports. */
+import { describe, expect, it } from "vitest";
+
+import * as entry from "./index";
+import type {
+  JpegDecodeOptions,
+  JpegFormatRefusal,
+  JpegFrameHeader,
+  JpegNotHandledReason,
+  RawComponents,
+} from "./index";
+
+describe("the entry of jpeg-skryba", () => {
+  it("exports exactly the decoder, the frame-header reading, the format refusal and the two errors", () => {
+    expect(Object.keys(entry).sort()).toEqual([
+      "JpegDataError",
+      "JpegNotHandledError",
+      "decodeJpeg",
+      "findJpegFormatRefusal",
+      "readJpegFrame",
+    ]);
+  });
+
+  it("names the types the signatures need", () => {
+    const options: JpegDecodeOptions = { width: 1, height: 1, maxMemoryUsageInMB: 1, maxResolutionInMP: 1 };
+    const refusal: JpegFormatRefusal = "precision";
+    const reason: JpegNotHandledReason = refusal;
+    const header: JpegFrameHeader = { marker: 0xc0, precision: 8, components: 1, width: 1, height: 1 };
+    const raw: Pick<RawComponents, "numComponents"> = { numComponents: header.components };
+    expect([options.width, reason, raw.numComponents]).toEqual([1, "precision", 1]);
+  });
+});
