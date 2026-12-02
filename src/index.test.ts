@@ -5,14 +5,16 @@ import { describe, expect, it } from "vitest";
 import * as entry from "./index";
 import type {
   JpegDecodeOptions,
+  JpegEncodeOptions,
   JpegFormatRefusal,
   JpegFrameHeader,
   JpegNotHandledReason,
+  JpegRgbaImage,
   RawComponents,
 } from "./index";
 
 describe("the entry of jpeg-skryba", () => {
-  it("exports exactly the decoder, the colour conversions, the frame-header reading, the format refusal and the two errors", () => {
+  it("exports exactly the decoder, the colour conversions, the encoder, the frame-header reading, the format refusal and the two errors", () => {
     expect(Object.keys(entry).sort()).toEqual([
       "JpegDataError",
       "JpegNotHandledError",
@@ -20,6 +22,7 @@ describe("the entry of jpeg-skryba", () => {
       "convertJpegToRgb",
       "convertJpegToRgba",
       "decodeJpeg",
+      "encodeJpegRgba",
       "findJpegFormatRefusal",
       "readJpegFrame",
     ]);
@@ -31,6 +34,9 @@ describe("the entry of jpeg-skryba", () => {
     const reason: JpegNotHandledReason = refusal;
     const header: JpegFrameHeader = { marker: 0xc0, precision: 8, components: 1, width: 1, height: 1 };
     const raw: Pick<RawComponents, "numComponents"> = { numComponents: header.components };
+    const image: JpegRgbaImage = { width: 1, height: 1, data: new Uint8Array(4) };
+    const encoding: JpegEncodeOptions = { fixedTables: true };
     expect([options.width, reason, raw.numComponents]).toEqual([1, "precision", 1]);
+    expect([image.data.length, encoding.fixedTables]).toEqual([4, true]);
   });
 });

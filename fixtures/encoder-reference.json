@@ -1,0 +1,86 @@
+{
+  "gradient 1x1 q90": {
+    "jpeg": "ed5235cfb4cb61d6355f8df2941afdda85acf4056cdb8fdd34cc11e5061fe109",
+    "rgb": "709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c"
+  },
+  "noise 1x1 q80": {
+    "jpeg": "76c1cca476f25d4c0e130e7742eb819e51e3eee11b8cc9c6c9845f4939735222",
+    "rgb": "6f87d237214dde9e0ca355e63eddc8b20376b276638f5ff85b1c41a678f6b7c0"
+  },
+  "noise 1x1 q80 example tables": {
+    "jpeg": "40db2ba60aefb1937804c152abcdbd94ec5c8dd895c93f65af93b3bc8cdb165b",
+    "rgb": "6f87d237214dde9e0ca355e63eddc8b20376b276638f5ff85b1c41a678f6b7c0"
+  },
+  "gradient 15x17 q90": {
+    "jpeg": "c3d907e72fff8ee2e98df9be703f907c83545df274d029fb68cbfdc283f99103",
+    "rgb": "89d3f66191f041c276a2782fe5e8cf3af603ecc2df4cc6eefbd3a089c5447db4"
+  },
+  "noise 15x17 q80": {
+    "jpeg": "828bd8d28a9035638f85edd5e76694b12d7cf76cb7a64df69f0853e97dd87845",
+    "rgb": "f231f5bb8152c6c55abaed2b21b2c7fa81a364c944dc1a2a7f21e73c5b8d8897"
+  },
+  "noise 15x17 q80 example tables": {
+    "jpeg": "f75f4b8de79ce66b8c3c59dea732bf714316b8857def068060b029550ca05c41",
+    "rgb": "f231f5bb8152c6c55abaed2b21b2c7fa81a364c944dc1a2a7f21e73c5b8d8897"
+  },
+  "gradient 16x16 q90": {
+    "jpeg": "54d28c05dbd8251031da7e5f718b6dff19d542e1925fc77e2c2d683a78ae5a36",
+    "rgb": "5d62eb05a7ce22715da9499bab8f7725e5cb3ccf4dfb637e46e817f10929b2f4"
+  },
+  "noise 16x16 q80": {
+    "jpeg": "a5087d13e45c36ca8a69ac1a4dab2aa201f3cca73f74d415294322730fe7c6ce",
+    "rgb": "b02fdc6ba4d82546b784e24a8b4606b69ccdc4a30f5fe54351c3c1605b201fa2"
+  },
+  "noise 16x16 q80 example tables": {
+    "jpeg": "b763b9d8f1fd46b2b8bd238e366f1392b7fcd311c76a72e0083af4c9c53a4d7b",
+    "rgb": "b02fdc6ba4d82546b784e24a8b4606b69ccdc4a30f5fe54351c3c1605b201fa2"
+  },
+  "gradient 17x9 q90": {
+    "jpeg": "b1a937e80feaa12ed5fb5a32366e638cdd80001faadf6052dba283365cca0344",
+    "rgb": "0a9aee6ef9df455d634fddd2058d62f623f39f2e50a2b3b558983eda10caa72c"
+  },
+  "noise 17x9 q80": {
+    "jpeg": "0a4c34267489f48c7050c895ceb2cfa936465686de6c4ca43fd9bf3a95ea4872",
+    "rgb": "11fc36b997c92a1ee4739250b15991d960a91f6788030bf655f25bcaa36e8c5c"
+  },
+  "noise 17x9 q80 example tables": {
+    "jpeg": "55b261d1069b2934c5a4e6ae7d0b09e5420c1dc9e14ad9d8f6f8e7e8b4294847",
+    "rgb": "11fc36b997c92a1ee4739250b15991d960a91f6788030bf655f25bcaa36e8c5c"
+  },
+  "gradient 257x131 q90": {
+    "jpeg": "9e0ddbe7f7f45b79a7343e46c61a4bfdfbe9e8fba050e71a7c597742815c74c5",
+    "rgb": "35502b5a821b8adf8b78c0bcd36b67381b99655a60dabb0aaeeb6c6a2d8a0aeb"
+  },
+  "noise 257x131 q80": {
+    "jpeg": "bdc91a0b3655bf3ab02160ab133ae46b12b03e58b3caeae6774da28ebbf0520e",
+    "rgb": "826b2b5a820b51f8e2f4094757435a0cd8e6d3e5af9b781ad007101becd2ae0a"
+  },
+  "noise 257x131 q80 example tables": {
+    "jpeg": "bafe123e56647c74cdc7b6859f71aff91ecaf2b0bc095e0ff169e703ab8817ac",
+    "rgb": "826b2b5a820b51f8e2f4094757435a0cd8e6d3e5af9b781ad007101becd2ae0a"
+  },
+  "gradient 64x48 q100": {
+    "jpeg": "0e0b943153dbab2380f11fc01ac2bff340ab2c354995723c00e46267f4a1461b",
+    "rgb": "2d7925e324628f38cbdbb8dcd6b105cf9a250939a33f7ce6453ed89760781776"
+  },
+  "gradient 64x48 q50": {
+    "jpeg": "c7eb3022a24e91ccbae20e5fe9489042c44ba80683d70a275a70f4119be334cd",
+    "rgb": "d62dce1c0f87ed30b8ec1cb245b19081fbbe559d76bae47850a33e58258be660"
+  },
+  "gradient 64x48 q25 example tables": {
+    "jpeg": "fb71faadde36ea93dfeec455583c9ac39aa58400b3ebf161000c84c750a2ce24",
+    "rgb": "9b4be10ed53e2361647d7750968097cd3ecd00bf3901c8e0938eaf76b1922cee"
+  },
+  "noise 33x31 q1": {
+    "jpeg": "209cebeaf4182654b373a0b3130c2d4dc9fa1165563ed618ea1c5d54ed719009",
+    "rgb": "a2363a77fad48dd17c7ca1e604511ac6151b16b905b82241c2b8ffbb0c1d58ee"
+  },
+  "flat 16x16 q80": {
+    "jpeg": "3ec078bf5755609fc41187a618d41e4e1497840805c7979f203e9464e3470e0d",
+    "rgb": "5d95d655b41e71760b7033548bf14f3bfd99291953c874a36e2ac0d35b74ac4d"
+  },
+  "flat 40x24 q80": {
+    "jpeg": "74d74c41c3a1343e96fb3707deff483c72b19f5b9a4636e5b6bb94f7a576527a",
+    "rgb": "f9078be92708c8e7f3422dd25043eb729ab86666f3715d82ee42b8063b9e30b9"
+  }
+}
