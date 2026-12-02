@@ -19,4 +19,6 @@ First version: the JPEG decoder of `pdf-skryba`, published on its own, its outpu
 - `readJpegFrame(data)` and `findJpegFormatRefusal(frame)`: the frame header, and why its format is not read, without
   decoding.
 - `JpegNotHandledError`: the refusal of a stream this decoder does not decode, with its `reason`.
-- Types `JpegDecodeOptions`, `RawComponents`, `JpegFrameHeader`, `JpegFormatRefusal`, `JpegNotHandledReason`.
+- `JpegDataError`: the refusal of a malformed stream, or of a limit reached, with its `reason`.
+- Types `JpegDecodeOptions`, `RawComponents`, `JpegFrameHeader`, `JpegFormatRefusal`, `JpegNotHandledReason`,
+  `JpegDataReason`.
