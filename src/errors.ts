@@ -32,7 +32,8 @@ export type JpegDataReason =
   | "block-outside-frame"
   | "no-frame"
   | "resolution-limit"
-  | "memory-limit";
+  | "memory-limit"
+  | "work-limit";
 
 export class JpegNotHandledError extends Error {
   constructor(readonly reason: JpegNotHandledReason) {

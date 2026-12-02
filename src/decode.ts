@@ -23,6 +23,7 @@ import type { HuffmanTable } from "./huffman";
 import { MemoryBudget } from "./memory-budget";
 import { PictureOutput, type UnitMember } from "./picture-output";
 import { ProgressivePicture } from "./progressive-picture";
+import { WorkBudget } from "./work-budget";
 import {
   adobeTransformOf,
   readDataBlock,
@@ -85,6 +86,7 @@ class JpegDecode {
   private resetInterval: number | undefined;
   private adobeTransform: number | undefined;
   private progressive: ProgressivePicture | undefined;
+  private work: WorkBudget | undefined;
 
   constructor(
     private readonly cursor: SegmentCursor,
@@ -165,6 +167,7 @@ class JpegDecode {
     for (const component of frame.components)
       this.budget.count(component.blocksPerColumnForMcu * component.blocksPerLineForMcu * 128);
     this.frame = frame;
+    this.work = new WorkBudget(frame);
     if (progressive) this.progressive = new ProgressivePicture(frame);
   }
 
@@ -172,6 +175,7 @@ class JpegDecode {
     const header = readScanHeader(this.cursor);
     const frame = this.frame;
     if (frame === undefined) throw new JpegNotHandledError("scan-before-frame");
+    this.work!.charge(header);
     if (this.progressive !== undefined) {
       const tables = { dc: this.dcTables, ac: this.acTables };
       this.cursor.offset = this.progressive.decodeScan(

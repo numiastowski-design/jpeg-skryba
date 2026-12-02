@@ -8,6 +8,13 @@ registry (UTC).
 
 ## [Unreleased]
 
+### Security
+
+- A work limit on the scans: the walk every scan costs (its blocks times its band, at least 8 coefficients per
+  block) is summed from the scan headers, and the scan that would take it past 8 times the picture's coefficients is
+  refused before it is decoded, `JpegDataError` reason `work-limit`. A progressive stream of hundreds of tiny refinement
+  scans no longer costs seconds of CPU. None of the 260 real JPEGs of the measurement set reaches it.
+
 ### Changed
 
 - A progressive picture reads each block's shape while it dequantizes it, in one pass instead of two: its output

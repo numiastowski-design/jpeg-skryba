@@ -69,6 +69,12 @@ There is no other decoder behind this one. It refuses, by `JpegNotHandledError`:
 - a geometry its ring of decoded lines cannot serve while resampling (`resampling-window`), a guard of its bounded
   memory.
 
+It refuses, by `JpegDataError`, a malformed stream and any limit reached: the resolution and memory limits above
+(`resolution-limit`, `memory-limit`), and the work its scans would cost (`work-limit`). Each scan walks every block it
+covers, however few bytes it carries, so a progressive stream can line up hundreds of tiny refinement scans; the walk
+is summed from the scan headers and the scan that would take it past eight times the picture's coefficients is refused
+before it is decoded.
+
 It does not convert colours: YCbCr, YCCK, CMYK and RGB come out as the JPEG holds them, with the flags to tell them
 apart.
 
