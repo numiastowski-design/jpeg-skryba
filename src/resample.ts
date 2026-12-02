@@ -1,4 +1,5 @@
-/** The output rows of a decode: each component's lines resampled to the output size and interleaved, one byte per
+/** The output rows of a decode: each component's lines, of the picture at the size it is decoded at (its own, or a
+ *  reduced one, `scaled-picture.ts`), resampled to the output size and interleaved, one byte per
  *  component per pixel. The rule is jpeg-js's (its `getData`, kept from the decoder ours replaced): the sample of
  *  output pixel (x, y) in a component is line `0 | (y * (V / Vmax) * (H / outH))`, column
  *  `0 | (x * (H / Hmax) * (W / outW))`, the products taken left to right in floating point. No filtering here: a

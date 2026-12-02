@@ -47,7 +47,10 @@ One entry, `jpeg-skryba`, and its minified twin `jpeg-skryba/min` (the same code
 - `decodeJpeg(data: Uint8Array, options?: JpegDecodeOptions): RawComponents` — the raw components of the picture,
   before any colour conversion. `RawComponents` is `{ width, height, numComponents, transform, ycck, data }`:
   `transform` is true when three components are YCbCr, `ycck` when four components are YCCK. Options:
-  - `width`, `height`: the size to resample to (nearest sample); absent or 0, the JPEG's own;
+  - `width`, `height`: the size asked for; absent or 0, the JPEG's own. A half, a quarter or an eighth of the
+    picture's size, rounded up, is decoded straight at that size by smaller transforms, as libjpeg-turbo scales
+    (`scale_num/scale_denom`): its bytes, in less time. Any other smaller size is decoded at the nearest of those
+    sizes above it, then resampled (nearest sample); a larger size is resampled from the full size;
   - `colorTransform`: for three components without an Adobe marker, whether they are YCbCr (default `true`);
   - `maxResolutionInMP` (default 100) and `maxMemoryUsageInMB` (default 512): limits, refused beyond.
 - `decodeJpegToRgb(data: Uint8Array, options?: JpegDecodeOptions): JpegRgbImage` and
@@ -119,9 +122,16 @@ on its C code (`JSIMD_FORCENONE=1`) through Pillow 12.3.0:
   non-interleaved scans, extended sequential and progressive frames — at their own size;
 - on the JPEG file of `fixtures/`, at its own size.
 
-At another size, the tests compare with libjpeg-turbo's full-size components resampled by this decoder's own
-nearest-sample rule: the resampling is not libjpeg's. libjpeg-turbo's x86 SIMD code can give other bytes than its C
-code on extreme coefficients.
+At a half, a quarter and an eighth of their size, rounded up, the same 19 JPEGs and the file give libjpeg-turbo's
+scaled decode, byte for byte (its reduced inverse DCTs, `jidctred.c`, and its choice of a block size per component,
+`jdmaster.c`): Pillow's `draft()` sizes. So did the 259 real pictures of the measurement set this decoder reads, at
+those three sizes and at half their size rounded down, when the reduced decoding was written (962 decodes). The other
+reduced sizes libjpeg-turbo offers (3/8, 5/8, 6/8, 7/8) are not decoded directly: Pillow does not ask for them, so
+there was no reference to hold them to.
+
+At any other size, the tests compare with libjpeg-turbo's components, at the reduced size the decoder starts from or
+at full size, resampled by this decoder's own nearest-sample rule: the resampling is not libjpeg's. libjpeg-turbo's
+x86 SIMD code can give other bytes than its C code on extreme coefficients.
 
 ## The encoder
 

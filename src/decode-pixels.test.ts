@@ -34,7 +34,7 @@ describe("a JPEG decoded straight to RGB or RGBA", () => {
     expect(colour.some(([, built]) => built.adobeTransform === 0)).toBe(true);
   });
 
-  it.each(colour)("%s: the bytes of its components converted, at its three sizes", (name, built) => {
+  it.each(colour)("%s: the bytes of its components converted, at each of its sizes", (name, built) => {
     const jpeg = buildJpeg(built);
     for (const size of sizesOf(built)) {
       expect(differences(jpeg, size), sizeKey(size)).toEqual([]);

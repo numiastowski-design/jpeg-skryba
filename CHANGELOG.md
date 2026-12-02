@@ -10,6 +10,18 @@ registry (UTC).
 
 ### Changed
 
+- Decoder: the output at every size smaller than the picture changes. A size of a half, a quarter or an eighth of
+  the picture (rounded up) is now decoded straight at that size by libjpeg's reduced inverse DCTs (`jidctred.c`,
+  4 x 4, 2 x 2 and 1 x 1 samples per block, each component at the block size `jdmaster.c` gives it), in place of the
+  full decode then one sample kept in two, four or eight: the bytes are libjpeg-turbo's scaled decode
+  (`scale_num/scale_denom`, Pillow's `draft()`), proved on the 19 built JPEGs and the fixture file of the tests, and
+  measured on the 259 real pictures of the set (962 decodes, all identical). Any other smaller size is decoded at
+  the nearest of those sizes above it, then resampled by the same nearest-sample rule as before. The full size and
+  larger sizes are unchanged, byte for byte. Measured on the 260-file set: half size in 0.64 of the time, a quarter
+  in 0.51, an eighth in 0.41; at half size 16.6 % of the samples change, by 0.73 level on average, and the picture is
+  closer to the 2 x 2 mean of the full decode (54.6 dB against 34.2 dB, 72 pictures with even sides). Memory: the
+  same output; the lines kept while decoding shrink with the size.
+
 - Encoder: the bytes of every encoded picture change. `encodeJpegRgba` now writes the file libjpeg-turbo writes for
   the same pixels, quality, 4:2:0 sampling and choice of tables, byte for byte: libjpeg's accurate integer forward
   DCT (`jfdctint.c`, its default) and libjpeg-turbo's quantisation (`jcdctmgr.c`) in place of the float DCT kept from

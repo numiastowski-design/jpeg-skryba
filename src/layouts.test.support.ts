@@ -57,11 +57,18 @@ export const LAYOUTS: readonly [string, BuiltJpeg][] = [
   spec("progressive YCCK", { components: [one(1), one(2), one(3), one(4)], adobeTransform: 2, progressive: true }),
 ];
 
-/** The sizes each layout is decoded at: native, half, and enlarged by half. */
-export function sizesOf(built: BuiltJpeg): ({ width: number; height: number } | undefined)[] {
-  return [
-    undefined,
+/** The sizes each layout is decoded at: native; half rounded down (libjpeg's own half when the picture's sides are
+ *  even, otherwise its half resampled); the three sizes libjpeg scales to, a half, a quarter and an eighth rounded up;
+ *  and enlarged by half. Each size once. */
+export function sizesOf(built: { width: number; height: number }): ({ width: number; height: number } | undefined)[] {
+  const scaled = [2, 4, 8].map((by) => ({ width: Math.ceil(built.width / by), height: Math.ceil(built.height / by) }));
+  const sizes = [
     { width: Math.max(1, built.width >> 1), height: Math.max(1, built.height >> 1) },
+    ...scaled,
     { width: Math.round(built.width * 1.5), height: Math.round(built.height * 1.5) },
   ];
+  const distinct = sizes.filter(
+    (size, index) => sizes.findIndex((other) => other.width === size.width && other.height === size.height) === index,
+  );
+  return [undefined, ...distinct];
 }

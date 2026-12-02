@@ -9,7 +9,8 @@ covers the rest.
 `dist/index.js` carries our JPEG decoder, colour conversion and encoder (`src/`), written anew in TypeScript; no IJG source file is copied. Its
 rendering follows the IJG code as libjpeg-turbo distributes it, so it is treated here as based on that work: the
 accurate integer inverse DCT of `jidctint.c` (`inverse-dct-islow.ts`: its algorithm, 13-bit constants and range-limit
-table) and the fancy upsampling of `jdsample.c` (`fancy-upsampling.ts`: `h2v1`, `h2v2` and `h1v2` triangle filters and
+table), the reduced inverse DCTs of `jidctred.c` (`inverse-dct-reduced.ts`: `jpeg_idct_4x4`, `jpeg_idct_2x2`,
+`jpeg_idct_1x1` and their constants) with the block size per component of `jdmaster.c` (`scaled-picture.ts`), and the fancy upsampling of `jdsample.c` (`fancy-upsampling.ts`: `h2v1`, `h2v2` and `h1v2` triangle filters and
 their rounding). The changes from the original files: rewritten in TypeScript, one function per original routine, our
 own memory layout and output; nothing else of libjpeg is reproduced. The colour conversion follows `jdcolor.c`
 (`colour.ts`: the tables of `build_ycc_rgb_table`, `ycc_rgb_convert`, `gray_rgb_convert`, `ycck_cmyk_convert`).

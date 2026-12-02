@@ -4,8 +4,10 @@
  *  JPEG the tests read (`layouts.test.support.ts`, and the files of `fixtures/`) was written to a file and opened by
  *  Pillow. Components: `Image.draft("YCbCr")` for a YCbCr picture, the decoded samples for grey or untransformed RGB,
  *  and for four components 255 − Pillow's inverted CMYK (for YCCK that is libjpeg's YCCK → CMYK conversion, so a YCCK
- *  picture is compared once converted, `comparableComponents`). At a size other than the native one: this decoder's
- *  nearest-sample rule (`resample.ts`) applied to libjpeg-turbo's full-size planes. Hashes: sha256 of the bytes,
+ *  picture is compared once converted, `comparableComponents`). At a half, a quarter or an eighth of the native size, rounded up (re-made 2026-12-02, same versions): libjpeg-turbo's
+ *  own scaled decode, the scale Pillow's `draft()` sets. At any other smaller size: this decoder's nearest-sample
+ *  rule (`resample.ts`) applied to the smallest of those scaled decodes that covers it; at a larger size, to
+ *  libjpeg-turbo's full-size planes. Hashes: sha256 of the bytes,
  *  interleaved, row by row. RGB (`rgb`): `convert("RGB")` for one or three components, libjpeg's own conversion;
  *  for four components the file's `rgb` is not libjpeg's and is not read.
  *  With `JSIMD_FORCENONE=1`, libjpeg-turbo's C code: its x86 SIMD path differs from its C code (`jidctint.c`, which

@@ -23,6 +23,7 @@ import { frameGeometry, type Frame } from "./frame";
 import type { HuffmanTable } from "./huffman";
 import { MemoryBudget } from "./memory-budget";
 import { PictureOutput, type UnitMember } from "./picture-output";
+import { blockSizeFor } from "./scaled-picture";
 import { ProgressivePicture } from "./progressive-picture";
 import { WorkBudget } from "./work-budget";
 import {
@@ -40,7 +41,8 @@ export interface JpegDecodeOptions {
   /** For three components without an Adobe marker: whether the data are YCbCr (default true). For four components it
    *  is not used: the Adobe marker is needed there, as jpeg-js needed it. */
   readonly colorTransform?: boolean;
-  /** The size the components are resampled to; absent or 0: the JPEG's own. */
+  /** The size asked for; absent or 0: the JPEG's own. A half, a quarter or an eighth of the picture, rounded up, is
+   *  decoded at that size (`scaled-picture.ts`); another size is resampled, from the nearest of those above it. */
   readonly width?: number;
   readonly height?: number;
   readonly maxResolutionInMP?: number;
@@ -257,15 +259,17 @@ class JpegDecode {
       this.budget.count(component.blocksPerLine * 8 * component.blocksPerColumn * 8);
     const count = frame.components.length;
     this.outSize = { width, height };
+    // A smaller size is decoded at the nearest reduced size above it, then resampled if it is not that size.
+    const blockSize = blockSizeFor(frame, width, height);
     if (this.pixelStep === 0 || (count !== 1 && count !== 3)) {
       this.budget.count(width * height * count);
-      this.output = new PictureOutput(frame, streaming, this.outSize);
+      this.output = new PictureOutput(frame, streaming, this.outSize, count, undefined, blockSize);
       return this.output;
     }
     this.budget.count(width * height * this.pixelStep);
     this.convertedAs = this.transformFlag(count);
     const convert = rowConverterOf(count, this.convertedAs, this.pixelStep);
-    this.output = new PictureOutput(frame, streaming, this.outSize, this.pixelStep, convert);
+    this.output = new PictureOutput(frame, streaming, this.outSize, this.pixelStep, convert, blockSize);
     return this.output;
   }
 

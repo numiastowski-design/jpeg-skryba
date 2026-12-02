@@ -149,7 +149,7 @@ function differences(name: string, jpeg: Uint8Array, reference: Readonly<Record<
 }
 
 describe("our conversions give libjpeg-turbo's colours", () => {
-  it("on every built layout, at its three sizes", () => {
+  it("on every built layout, at each of its sizes", () => {
     const counts = new Set<string>();
     const found = LAYOUTS.flatMap(([name, built]) => {
       const reference = LAYOUT_REFERENCE[name] ?? {};
