@@ -5,7 +5,9 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { convertJpegToRgba } from "./colour";
 import { decodeJpeg } from "./decode";
+import { decodeJpegToRgba } from "./decode-pixels";
 import { JpegDataError, JpegNotHandledError } from "./errors";
 import { fuzzRuns, fuzzTestTimeout } from "./fuzz-runs.test.support";
 import { buildJpeg } from "./jpeg-builder.test.support";
@@ -23,6 +25,26 @@ function outcome(bytes: Uint8Array): string {
   } catch (error) {
     if (error instanceof JpegDataError || error instanceof JpegNotHandledError) return "refused";
     return `other: ${String(error)}`;
+  }
+}
+
+/** The direct decoding to RGBA against the components decoded then converted: the same bytes, or both refused by our
+ *  own errors (two and four components have no direct decoding). */
+function directOutcome(bytes: Uint8Array): string {
+  let expected: Uint8Array | undefined;
+  try {
+    const raw = decodeJpeg(bytes, LIMITS);
+    if (raw.numComponents === 1 || raw.numComponents === 3) expected = convertJpegToRgba(raw);
+  } catch (error) {
+    if (!(error instanceof JpegDataError || error instanceof JpegNotHandledError)) return `other: ${String(error)}`;
+  }
+  try {
+    const direct = decodeJpegToRgba(bytes, LIMITS);
+    const same = expected !== undefined && Buffer.compare(direct.data, expected) === 0;
+    return same ? "as the components converted" : "other pixels";
+  } catch (error) {
+    if (!(error instanceof JpegDataError || error instanceof JpegNotHandledError)) return `other: ${String(error)}`;
+    return expected === undefined ? "as the components converted" : "refused alone";
   }
 }
 
@@ -45,6 +67,19 @@ describe("the decoder on damaged JPEGs", () => {
       fc.assert(
         fc.property(damaged, (bytes) => {
           expect(["ok", "refused"]).toContain(outcome(bytes));
+        }),
+        { numRuns: fuzzRuns(300, process.env) },
+      );
+    },
+    fuzzTestTimeout(30_000, process.env),
+  );
+
+  it(
+    "decodes straight to RGBA what it decodes to one or three components, to the same bytes, and refuses the rest",
+    () => {
+      fc.assert(
+        fc.property(damaged, (bytes) => {
+          expect(directOutcome(bytes)).toBe("as the components converted");
         }),
         { numRuns: fuzzRuns(300, process.env) },
       );
