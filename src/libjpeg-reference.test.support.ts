@@ -9,7 +9,7 @@
  *  interleaved, row by row. The `rgb` hashes of the file are not read here: the colour conversion is not this
  *  package's.
  *  With `JSIMD_FORCENONE=1`, libjpeg-turbo's C code: its x86 SIMD path differs from its C code (`jidctint.c`, which
- *  ours follows) on the extreme coefficients of 8 of the 18 built layouts. */
+ *  ours follows) on the extreme coefficients of several built layouts. */
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";

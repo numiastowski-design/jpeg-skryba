@@ -12,8 +12,9 @@ import type {
 } from "./index";
 
 describe("the entry of jpeg-skryba", () => {
-  it("exports exactly the decoder, the frame-header reading, the format refusal and the not-handled error", () => {
+  it("exports exactly the decoder, the frame-header reading, the format refusal and the two errors", () => {
     expect(Object.keys(entry).sort()).toEqual([
+      "JpegDataError",
       "JpegNotHandledError",
       "decodeJpeg",
       "findJpegFormatRefusal",

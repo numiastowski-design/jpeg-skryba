@@ -50,7 +50,7 @@ One entry, `jpeg-skryba`, and its minified twin `jpeg-skryba/min` (the same code
 - `JpegNotHandledError` — thrown for a stream that uses something this decoder does not decode; its `reason`
   (`JpegNotHandledReason`) names what.
 
-A malformed stream, or a limit reached, throws an `Error` named `JpegDataError`, with a `reason` too.
+- `JpegDataError` — thrown for a malformed stream, or when a limit is reached; its `reason` names what.
 
 ## What it refuses
 
