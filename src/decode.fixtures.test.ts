@@ -1,6 +1,7 @@
-/** Our decoder against libjpeg-turbo on the JPEG files of `fixtures/`: for each, the components at the native size and
- *  at half size are libjpeg-turbo's, byte for byte (`libjpeg-reference.test.support.ts` says how the reference was
- *  made). None is refused: every file here is one our decoder takes. */
+/** Our decoder against libjpeg-turbo on the JPEG files of `fixtures/`: for each, the components at the native size,
+ *  at a half, a quarter and an eighth of it, and enlarged, are libjpeg-turbo's, byte for byte
+ *  (`libjpeg-reference.test.support.ts` says how the reference was made). None is refused: every file here is one our
+ *  decoder takes. */
 import { readdirSync, readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
@@ -50,13 +51,13 @@ function differences(name: string, jpeg: Uint8Array): string[] {
 describe("our decoder on the JPEG files of the repository", () => {
   const jpegs = fixtureJpegs();
 
-  it("has a libjpeg-turbo reference for each file, at two sizes, and a file for each reference", () => {
+  it("has a libjpeg-turbo reference for each file, at its native size and at the three reduced ones at least, and a file for each reference", () => {
     expect(jpegs.length).toBeGreaterThanOrEqual(1);
-    expect(jpegs.filter(([name]) => Object.keys(FILE_REFERENCE[name] ?? {}).length !== 2)).toEqual([]);
+    expect(jpegs.filter(([name]) => Object.keys(FILE_REFERENCE[name] ?? {}).length < 4)).toEqual([]);
     expect(Object.keys(FILE_REFERENCE).sort()).toEqual(jpegs.map(([name]) => name).sort());
   });
 
-  it("gives libjpeg-turbo's components on each, at the native size and at half size", () => {
+  it("gives libjpeg-turbo's components on each, at every size of the reference", () => {
     expect(jpegs.flatMap(([name, jpeg]) => differences(name, jpeg))).toEqual([]);
   });
 });

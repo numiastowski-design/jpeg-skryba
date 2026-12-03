@@ -84,6 +84,12 @@ export class UpsampledLines {
   /** No ring of its own: `offsetOf` checks that the source still holds the lines it needs. */
   readonly capacity = Number.POSITIVE_INFINITY;
   private computed = -1;
+  /** The part of a line that is computed: `count` source samples from `first`, written from sample `from` of the
+   *  full-resolution line. The whole line, until `need` says which samples are read. */
+  private first = 0;
+  private count: number;
+  private from = 0;
+  private outCount: number;
 
   constructor(
     private readonly source: ComponentLines,
@@ -95,6 +101,30 @@ export class UpsampledLines {
     private readonly horizontal = true,
   ) {
     this.lines = new Uint8Array(width);
+    this.count = horizontal ? sourceWidth : width;
+    this.outCount = width;
+  }
+
+  /** Only the samples of columns `firstColumn..lastColumn` of lines `firstLine..lastLine` will be read: a line is
+   *  computed over those columns and one source sample more on each side, so the first and last samples computed,
+   *  which `upsampleH2` writes as the edges of a line, are never among the samples read unless they are the line's
+   *  own edges; the source is told the samples that takes, with the line above and the line below. */
+  need(firstColumn: number, lastColumn: number, firstLine: number, lastLine: number): void {
+    if (this.horizontal) {
+      this.first = Math.max(0, (firstColumn >> 1) - 1);
+      const end = Math.min(this.sourceWidth, (lastColumn >> 1) + 2);
+      this.count = end - this.first;
+      this.from = 2 * this.first;
+      this.outCount = Math.min(this.width, 2 * end) - this.from;
+    } else {
+      this.first = firstColumn;
+      this.from = firstColumn;
+      this.count = lastColumn - firstColumn + 1;
+      this.outCount = this.count;
+    }
+    const top = this.vertical ? Math.max(0, (firstLine >> 1) - 1) : firstLine;
+    const bottom = this.vertical ? Math.min(this.sourceHeight - 1, (lastLine >> 1) + 1) : lastLine;
+    this.source.need(this.first, this.first + this.count - 1, top, bottom);
   }
 
   /** The full-resolution lines computable from the source lines decoded so far. */
@@ -121,16 +151,18 @@ export class UpsampledLines {
     const oldest = this.source.written - this.source.capacity;
     if (Math.min(row, near) < oldest) throw new JpegNotHandledError("resampling-window");
     const samples = this.source.lines;
+    const first = this.first;
+    const start = to + this.from * step;
     if (!this.horizontal) {
       upsampleV2(
         samples,
-        this.source.offsetOf(row),
+        this.source.offsetOf(row) + first,
         samples,
-        this.source.offsetOf(near),
-        this.width,
+        this.source.offsetOf(near) + first,
+        this.outCount,
         out,
         line & 1 ? 2 : 1,
-        to,
+        start,
         step,
       );
       return;
@@ -138,13 +170,13 @@ export class UpsampledLines {
     const neighbour = this.vertical ? samples : undefined;
     upsampleH2(
       samples,
-      this.source.offsetOf(row),
+      this.source.offsetOf(row) + first,
       neighbour,
-      this.source.offsetOf(near),
-      this.sourceWidth,
+      this.source.offsetOf(near) + first,
+      this.count,
       out,
-      this.width,
-      to,
+      this.outCount,
+      start,
       step,
     );
   }

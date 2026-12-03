@@ -32,7 +32,32 @@ export type JpegDataReason =
   | "block-outside-frame"
   | "no-frame"
   | "resolution-limit"
-  | "memory-limit";
+  | "memory-limit"
+  | "work-limit";
+
+/** What the tolerant reading read through, where the plain reading refuses (`JpegDecodeOptions.tolerant`): the
+ *  picture it gives is the one libjpeg gives of the same bytes, and each of these says what it is missing.
+ *  - `truncated`: the bytes end before the end-of-image marker;
+ *  - `scan-data-missing`: the coded data of a scan end before its last block; the blocks left without data are grey
+ *    (zero coefficients), or keep what earlier scans of a progressive picture gave them;
+ *  - `invalid-huffman-code`: bits that are no code of the table, read as a zero;
+ *  - `coefficient-overrun`: a coefficient placed past the 64th of its block, written at the 64th;
+ *  - `restart-marker-misplaced`: a restart marker missing, doubled or out of order; the reading went on from the
+ *    next one it could trust;
+ *  - `extraneous-bytes`: bytes that belong to nothing, between two segments or after the coded data of a restart
+ *    interval, passed over;
+ *  - `component-missing`: a component no scan carries, left grey;
+ *  - `coefficients-smoothed`: a progressive picture whose scans stop before its first coefficients are exact; they
+ *    are estimated from the neighbouring blocks, as libjpeg smooths them. */
+export type JpegWarning =
+  | "truncated"
+  | "scan-data-missing"
+  | "invalid-huffman-code"
+  | "coefficient-overrun"
+  | "restart-marker-misplaced"
+  | "extraneous-bytes"
+  | "component-missing"
+  | "coefficients-smoothed";
 
 export class JpegNotHandledError extends Error {
   constructor(readonly reason: JpegNotHandledReason) {

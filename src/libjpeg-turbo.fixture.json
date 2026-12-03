@@ -6,8 +6,42 @@
         "rgb": "1bcf8dd6d13038eea9da484a19e7d3c7e99729e29e8c9b45d0c05c7b89b728f3"
       },
       "32x24": {
-        "components": "eec844f370f87fd2b53a76f233eabdcb611829107fe72f017f232afe0c78e352",
-        "rgb": "0af64e1de504fe98d6ad1b7217b161a2c041b8b6ca4bc56e203f138fec26cec7"
+        "components": "6089925bd74bfd356a91901b762d1daae2e95b023c1b7a61ccc088b9a927ce2f",
+        "rgb": "6632a4dfebdbc2df570db2e1601aa32ff26d6f2339c2399f79700a3cc2639ded"
+      },
+      "16x12": {
+        "components": "855fa08f01dfd6d0557239cd6bf3fb42b791a7d2e30e966750216e0f330d6753",
+        "rgb": "39194f6f2089168b3d80750c2c191c361bafccedab46a3bfba013b87232e80e9"
+      },
+      "8x6": {
+        "components": "f5aeab9c39ad31ef229ed4d74ceaabd7813674f3bec6831ef339cc06ce697cb5",
+        "rgb": "e53f209543c22787f6b2332d8730a899ac08f81ede09301c8648258e65eaced6"
+      },
+      "96x72": {
+        "components": "c41f32879d0cc320dc01579e501bec41f61fe142998e7a19ccb2b0abf19f1763",
+        "rgb": "11a07f63830917bd865beef9d38ca9a78582056f3c813a282d7c34844186d652"
+      }
+    },
+    "fixtures/ours-progressive-64x48.jpg": {
+      "native": {
+        "components": "510437f6d67100a57861157fd9b140585c72701d09e9750e76df70b4543b7ad5",
+        "rgb": "a71c305175de48cf6082633f8ef92865b10c8927bb3a85574a6aa6f05f1eec69"
+      },
+      "32x24": {
+        "components": "4a36286a99a0ef5f22b0b1c5caf136be4b787e3cd4dfb822578249a9557c10a2",
+        "rgb": "ee9e91bece9a0789b7b18b62e821f7ba475e0fe6c5566972427592cfa62b2757"
+      },
+      "16x12": {
+        "components": "0b413cd83feafee4233b06e6cefbd046aaaa91e5e2bbe2f2affa14882ad1c0a4",
+        "rgb": "dced48a45ca8669379bf06196b68a923a575c8793c1514a47dd36fec6597dde7"
+      },
+      "8x6": {
+        "components": "d7b4f533e90d1e83e9fa7d884c5d10b9e8402a9879a3f6b2d782be3acfa37b98",
+        "rgb": "ba93b7e5395eddbdf7c3c35daea717227f651114dcd15ac06e7f1381fa97e67b"
+      },
+      "96x72": {
+        "components": "eaba71380df2b0ea77621793228880b7f41bf6e3641d786cc151b16e52906f59",
+        "rgb": "2e7b07c50295bd4cd006c0d75f9f176cc2b021055f6efa747d316789f50b5a4a"
       }
     }
   },
@@ -18,8 +52,20 @@
         "rgb": "6e73b556f48e2af2e805a2ece0051741a66ed043b5f6515c78d052565ac8ed2c"
       },
       "18x10": {
-        "components": "a4f95bedeef8d1c33cb54ca63a63904f968f595148a58218311d1398fd9f0413",
-        "rgb": "fcae071997a283cad9628ccc83dee7b82d80758e4d820e9e5ebc07a5b8d9c2e7"
+        "components": "15f86ff73fb068d93dc0ad662057a0dad57ab2a069a1693c9bb14b3c81e68814",
+        "rgb": "376c5bc829c5d896e2fe3129750e2094d8297a5a132d71a5ebe984db1cbc6114"
+      },
+      "19x11": {
+        "components": "2f2fc4f1f4f2130c75f9388716010c56f1c90746184f3226dc5b938f9d848150",
+        "rgb": "badb787344286ab86b74f2c10cb2f77fb276bf8f5eb45a519e5760f7318c74e7"
+      },
+      "10x6": {
+        "components": "6633f5960d6d4dddc76598d69cb64047486e4e8e6494c085419b6d067566e304",
+        "rgb": "7e80ff074196d2fdb156b6cfae64bcef8a1b14b1c324abe07e9041b42f8e0881"
+      },
+      "5x3": {
+        "components": "c90be89f885362485637bb1da3dc235da491729bd3375f2c1aff786307eb01ad",
+        "rgb": "27c3fcb0c3168e8194dcf8f3a11cebdcac145e57f19a10478fe76355d964ffcc"
       },
       "56x32": {
         "components": "4830861588226459a9ad47df36a41030e370bac894d0ca702379db92263de017",
@@ -32,8 +78,20 @@
         "rgb": "fdafacec5e5467528ac5ecebeda730000895ef50e0b4803a013db0fee2240e7c"
       },
       "18x10": {
-        "components": "2c7430f6ae82ec9b44ee05fe3f1cf9246367ee90f725790301037cf22be71102",
-        "rgb": "5d9749e329e4e0b9a84f0a8e7beaf2570308cc02303bff15312f72808f6477d8"
+        "components": "3907bcab8c879bd9ef9dec7ab86ac51aa6d97dc44e519ba9a66fd0279a3bbd0c",
+        "rgb": "2d3e011ebd8206b2bcaf15214a10879e571b9faf6aa51e1c037b2248b5f4462c"
+      },
+      "19x11": {
+        "components": "b4aa1434c6cfe61fd3795992892a5687754cc2ccd3d2caad52c323c848d06f87",
+        "rgb": "b86a7072eeeffd7128147596b3a9f463279751d126bacfee793e971c12d8ccfd"
+      },
+      "10x6": {
+        "components": "753e54b0778425ff12f4242e2c787487f2dd8215abb0dd57c94649585d3d10b3",
+        "rgb": "0dad7cda07f096998a804d3bded566258041226f8170424eac4a8a8ba3f43028"
+      },
+      "5x3": {
+        "components": "83c724e3211e2b86f64df1be844958493034b22582b888bd78fbb282a9ff5ea4",
+        "rgb": "526eff90c318fa75111809d89e601e89dbeb443c8e184a7b8436d142ddbc605a"
       },
       "56x32": {
         "components": "73fa44ea5c474e466795ea6e707937fba1391cf973f38d0aea555aeab8e6f423",
@@ -46,8 +104,16 @@
         "rgb": "a385d36d4d0b580a98a7be59a9a394567b241cfaebc0c1401733b7d04351f17a"
       },
       "16x8": {
-        "components": "f04ed606d26d89a43e6efa0ab085307dce3d422152b90ffdb5338666ed6f7981",
-        "rgb": "f5eb4881531f946047bb9a7d47973ab52c15ce74a5622e1bcacd9bbd683a63cf"
+        "components": "5064795b633e51058506094cc825e9a459a8a365b1018ad3446e4cf2903cc327",
+        "rgb": "cbdb2a20205328e07a8e58a05b4885f2689f7850ba5cc173a1a545d18a4f18c2"
+      },
+      "8x4": {
+        "components": "d577edfb34527715d434fd5c552e7a4b0b9bc1121f37f62c8f85499b9566ab4e",
+        "rgb": "e047c05796536000c567fe783c5e52e7aff1ace26739f256e677fb427a4de7a8"
+      },
+      "4x2": {
+        "components": "a5c094f7b0c6787dd1c62c24c232749add01fb6cf125660d633b4d0a7444af89",
+        "rgb": "c4974bd60bc2cae7cdb48cabaaa5bdc94e13a938b9b2fc8302e6f762034ae185"
       },
       "48x24": {
         "components": "1c78f60166e644f7fad6b5c78d7b7d0b7dfa51066b6d12c12a68421c1f9b777e",
@@ -60,8 +126,20 @@
         "rgb": "3b3fa6ffe793d1202a593c76853c00dac8ab14f2ba84e029688284677cdb6014"
       },
       "18x10": {
-        "components": "e16b78779371797a02c4b78018357da671f9cd2a8174775f7a2966722fd8f6c8",
-        "rgb": "d723442c2329b5fa25fcde14686a680baefdf9b6817c62b681e0f4d6138ebf8e"
+        "components": "faa6713e0b2329a79f362652255f41e59ce3d6ea1c3352a0b3aae21f7ad0546c",
+        "rgb": "fc42ee4649808f08fa115ac6aafcbea42c9abc860d0d945952edf948197f5006"
+      },
+      "19x11": {
+        "components": "5dbe1b9f0bbc4138791cc7e193fae733555f2928555cedadfdececf4a1f80089",
+        "rgb": "e475d36c11669c1af74e9d6fd9c5967e7ac58c7da38991dfd10df570a2c1a7aa"
+      },
+      "10x6": {
+        "components": "91201c181b9631d7af47a6b31383f40ad12f5e3aff5bdef14cfacf54128abf07",
+        "rgb": "d20f4d2aef439ab193c60e5326192103d549b95f2e30427ff570d5d1d894cbc1"
+      },
+      "5x3": {
+        "components": "f0c03886fe42ee00484a30ed2539613e9129f8daae8194e30908b389bc2352ef",
+        "rgb": "ee7bdbb3b179e5e32dc7ea12e39c36dbf4fe57e13483bf72cd6e4270bc490233"
       },
       "56x32": {
         "components": "f7143d8a90c29bdbeaee09bf74305428e24f0db1934244d756928fb0b83072df",
@@ -74,8 +152,20 @@
         "rgb": "957b939c9bed5fc5f23a43b6d2951644512dbfc66cc2be21ee06e2c5ee4cc7fd"
       },
       "18x10": {
-        "components": "f1ecd7bda5728318a4d897ffc5a11bc18010e97c605ebe64310fad02e6ed87bd",
-        "rgb": "6f8ed4003da844b0c5d68b7831a44dc7d6b08b92d3b7e0f6ed5180b7683215e8"
+        "components": "e168c8da3780f7c9ea0c8a9b22bb0dd923bfcbbb34fe268222725790ef528be4",
+        "rgb": "8c3e4071bb328900b0fca6b824866e2d2551eca2f22bae810e9e50abfe964cad"
+      },
+      "19x11": {
+        "components": "11f9171291c5da6ec775def87607a0d3d3a63f4a6b14b1e0df829d6415b68d64",
+        "rgb": "29be6d87fad4d776ec95ad2b4155830d1f0e8b8ec5e158f226c8d7e84b4d2ec9"
+      },
+      "10x6": {
+        "components": "21219072b9a2fb006261095d3e1658452facd2142b5025898cbc02930cc15d5d",
+        "rgb": "a0d9f160b39c62fea920f5b76bf3d82f08001036cc624ca35800b4a2cebdde38"
+      },
+      "5x3": {
+        "components": "233f42304434d1f5d7019728c2b4f0c82db519763309367b7d6edad9e806e52b",
+        "rgb": "a591ada71713f6f104d95f46f845c308c2d41e13045551327981bbcd1c871911"
       },
       "56x32": {
         "components": "089f12a0db6270e820ef83ae89625d3ee04d9d7cd29c7a13580d5a194d5a3896",
@@ -88,8 +178,20 @@
         "rgb": "b4ed25fdbc17f1418f608df042be4c4681d7b2acabc620d08284ebd582a01a4b"
       },
       "16x8": {
-        "components": "2fcf153f1760983a57aa88476248a45078080233d7e2c6b7ef86be1fd9e20e24",
-        "rgb": "8c4fa9b15397671ef1a05433894624e9a1a0c67880ec2c66a04a2b5021f7900e"
+        "components": "e8c47cec9b1ad592b2410799302f54fd4fa6c579b196c886694e48f3f6014b90",
+        "rgb": "36fcf8e9e2c3db6386e681a954389ee5a7b7fc0a1f3171e73b6cc667971bf116"
+      },
+      "17x9": {
+        "components": "97d00b07af75ee16b8ca465adea2f23d8b14561f862fefe294be22678de33a95",
+        "rgb": "67d6b6b605db94e96b6047823ace0e1ef492ab9b4bc4b2e0b6ddb1ea574fd965"
+      },
+      "9x5": {
+        "components": "cdd7492009964ef23590232a83edd9f5739fc321a52b9d5705e73c477cd295d6",
+        "rgb": "e513e4f62f1581cde0a0986734b90c646e8f9622839c1fdbfb65d411c6ded3f2"
+      },
+      "5x3": {
+        "components": "4a81ecce4be2692083c30fa0efb04399b62cd2b332d9c05408daf9fb0f3c9f95",
+        "rgb": "63f124e8b430f35be5f1abbb21e7793ab0aba9335bd49f128d9ae86d81a2abec"
       },
       "50x26": {
         "components": "ea05e0c68fce22bbe72ca50581c5707f955092b6f61bb862d21dff1557e88463",
@@ -102,8 +204,20 @@
         "rgb": "d0a75e85d98ccd24dae30350814431671d3fa3f496d1ac69d56455703e788723"
       },
       "18x10": {
-        "components": "efc4c625a4a752e60ca7f44faaf9761d4e47a34c87646b1517e212c9dfeecc92",
-        "rgb": "529cf7692ef920fc69c49b795cedca42bb97850c6cb635301ed55b002241fb6a"
+        "components": "9acd8d28bfc5f16e144625f654dc0fdddaaa5954923f467b110eaca7676b3315",
+        "rgb": "1bc28104461aafe8667abf11278ab2dfb050a053f75a260c7d3a0e168dffc510"
+      },
+      "19x11": {
+        "components": "a70707d985106cc6a672122a85aa293a5e37b13f9337fdfe1a49139dbbfe524d",
+        "rgb": "4a376ca445b718eaaf7a666421670821f5ce1f7dbd0d0642fb6da84aac0fd70e"
+      },
+      "10x6": {
+        "components": "f792670a9b0ae1531965e993409698888d8dc99dcbce17d77a654521dc0f8820",
+        "rgb": "4cde24d45b1290b52f0d48387f4c55802e7c24f3ab4da2f306080c28c1343ccc"
+      },
+      "5x3": {
+        "components": "a24cbe3b72693debbc68c319424b2953581beeb5d71e5c0d8891b78e02506ddd",
+        "rgb": "357c36eb9260ea3c5d17e362817b6167ab7ebc6ea21607a740c789bc3592120b"
       },
       "56x32": {
         "components": "6ab04a4bccc6091867a19d9b19a829f37aa9bef24b19bef3453934eccd842a16",
@@ -116,8 +230,16 @@
         "rgb": "090f97e8b053f48eb66605ef3eb76dc13d3c0ae5467418b8e5ec4e1112ed5dc1"
       },
       "20x12": {
-        "components": "eeae8aa886dfaf4bb942dc52cac8360f5fa714d415427f10168feb8607572467",
-        "rgb": "ee7bf112de02d09b2939f400d89819c162629ca769d0c23cfec31670464aab4b"
+        "components": "cc30de3e442708af78885292fbd3e005037be7dbdf58b2b04e5128ee4763f8ad",
+        "rgb": "a93e32db4ea6ea70a59970893255cc88b9543f43cc60c168661b4ef06ae64e52"
+      },
+      "10x6": {
+        "components": "ec4fac0048cad2ed8d1e3b4f9b2892b7845b7dc0fa7c24c7c347be99f44de49f",
+        "rgb": "05e3e57d5700f73d3cda2ef1c701a5e3175c62ecafb68a7e7759071e00dc0280"
+      },
+      "5x3": {
+        "components": "c8809acde1a60474bdc2f7656d19b177166a568677ad6044762f336fc3e4269f",
+        "rgb": "bfb5d6c762ddef4055f1dcdd7fe0b05b9ec238fd99d689a0442dcaa5695a6aca"
       },
       "60x36": {
         "components": "2065946fe4380430f538950da2b18f45a0b74d361b4f62b3e0d0504b7cbfb70f",
@@ -130,8 +252,20 @@
         "rgb": "0e9ab27f900276eb059d529483482bed3edff4e2863ae479debe95dc2465830a"
       },
       "18x10": {
-        "components": "dda581e42bc5e334f5cd5968b83b0932db3ab589353f28b1e47a4d81188f7c42",
-        "rgb": "dda581e42bc5e334f5cd5968b83b0932db3ab589353f28b1e47a4d81188f7c42"
+        "components": "038a4d4a586b98764f4a79223d30516ce22dd7b64cbb4d368b4b4f67d81e0ab9",
+        "rgb": "038a4d4a586b98764f4a79223d30516ce22dd7b64cbb4d368b4b4f67d81e0ab9"
+      },
+      "19x11": {
+        "components": "29c2dc1e2b92ebac5ebbe70d25842cbaf961abd79e97d17fdd2953872a830928",
+        "rgb": "29c2dc1e2b92ebac5ebbe70d25842cbaf961abd79e97d17fdd2953872a830928"
+      },
+      "10x6": {
+        "components": "77a4753525ee28a45c9ba5828cb4a9cc82655a9b4539b24a195b8ebde2a7b64e",
+        "rgb": "77a4753525ee28a45c9ba5828cb4a9cc82655a9b4539b24a195b8ebde2a7b64e"
+      },
+      "5x3": {
+        "components": "e76ad25929b24532b1feca429a7b9bf9ab5e21b82a0224b7464901172f068c7d",
+        "rgb": "e76ad25929b24532b1feca429a7b9bf9ab5e21b82a0224b7464901172f068c7d"
       },
       "56x32": {
         "components": "7c2022237621710bcf3ba76431ddbe984bf547945b1eebaf5ca83d3c660906af",
@@ -144,8 +278,20 @@
         "rgb": "89ba0d0211a7cf3218782d5b0ebacaab084f0ff4a8b6e6e3e7f48bb629b8e545"
       },
       "18x10": {
-        "components": "45c4e3ec7690225f49f71325e117f5b534e63304cf91d1d019a9e7980e2441ba",
-        "rgb": "12fad050938aa05a63689760d5bd26f26cfefc1a9295ecfa4a0637c4db2659b7"
+        "components": "4eb1eccce3b7d1b675bf677a8acec41318ec0f02a361a0a47e744aa3a13c81a4",
+        "rgb": "e00430c274cd2d921f347ec5da1125a116b1a3c11ac14a4925b3f675ed978c21"
+      },
+      "19x11": {
+        "components": "d76b38240cdf4bb5926c70bbc82340e368ae1b36ee4fa5f19f13d8f5e800cd7c",
+        "rgb": "9659a63e42bcede5f874d492f362736070e20abb1ef9d1713835c829273a5669"
+      },
+      "10x6": {
+        "components": "168f30da12bb006fc3e0b65a333cc15f5f62496508471ce43040ca66eadae98e",
+        "rgb": "b08fc9179f1f845dc96f9a3049851655db5b7403f3454b23d81d9fdf8f771721"
+      },
+      "5x3": {
+        "components": "5cbac44486645b3357b500fa8fc7ec72e836894af45a248b6e10f594cd2a4d96",
+        "rgb": "1e9694b1051067b6791334f79ff9d91c94296e6fdb005930e20db9ef383f88af"
       },
       "56x32": {
         "components": "9cee8f8c432b062a053b61eea484d350b95f172a5bae0549a91073c412f7264d",
@@ -158,8 +304,20 @@
         "rgb": "fb1cfbaa3948b5cdc38a68c382115a5752488db0334d2d899bd1a554438652d5"
       },
       "18x10": {
-        "components": "fddb02acf2a2fbf7ba81103176ad8bc91f6b546e79b9ec766122cd2b8e1ab659",
-        "rgb": "ca8cd89b508952339622f16887da60ff9a17ee5eb6957ef282bb1d47569bf193"
+        "components": "9aa2ab8bea016e41451a5b23d6579b8873f740528993ba5d225f39636bd314e8",
+        "rgb": "not libjpeg's"
+      },
+      "19x11": {
+        "components": "da6862cebdc1b937d8a7da80dcb45c32f001cf7dace9252be3e93cbf9e0a5ea1",
+        "rgb": "not libjpeg's"
+      },
+      "10x6": {
+        "components": "13499c0d1d3ef40d2cec39436a8addffba3e4fd49bf0d740e870c09a52253a5c",
+        "rgb": "not libjpeg's"
+      },
+      "5x3": {
+        "components": "45ffef018499e9ceec3f8bd646c5265696abb3d5d3bfd1bd90c6dffb86a7f924",
+        "rgb": "not libjpeg's"
       },
       "56x32": {
         "components": "9a9c5e273ddc2950769eb97507b7fbd8ccd609fb20f8b2be4436077ca3249eed",
@@ -172,8 +330,20 @@
         "rgb": "34312a2343ad99eb4e88a555b2b5d488deca4082b956de35467bc7493a95e2ca"
       },
       "18x10": {
-        "components": "0e4923326100ed9353d0dfc46e8898addf0b794975520b0063a1d84a76e48ade",
-        "rgb": "af95709d0aa706c568ae194daab43a75b18dcff1356b01ef17e252e5b6e5c7b2"
+        "components": "2a911cc92f1dccaa0adabe551f3a761e1177826f5aae709c2b56ea37177fde5d",
+        "rgb": "not libjpeg's"
+      },
+      "19x11": {
+        "components": "fcc21b03a2fecd8262cde10700478d9a048b20ba429ff33292c48dff945f0469",
+        "rgb": "not libjpeg's"
+      },
+      "10x6": {
+        "components": "81e0c9c2d6500f0548c30ecff0286dc7e9e8d32019ecad1190809cb2b261e539",
+        "rgb": "not libjpeg's"
+      },
+      "5x3": {
+        "components": "88a71ec9823cede379c9730ad3783a0a398926d1b059f409a64385131f047e0a",
+        "rgb": "not libjpeg's"
       },
       "56x32": {
         "components": "c94a2296ac91182395e71916be35de7982aa60cfb7c892e82f144298f180f4f8",
@@ -186,8 +356,20 @@
         "rgb": "b47c78c5d52959908a61fd710870e1d01082236db40e40963dcd4fb5b22326fb"
       },
       "18x10": {
-        "components": "0f1f09839ea090b95f2d095a714131173586f956b87b9909337357e786e33dc2",
-        "rgb": "2233e24df38ab84f4f1276ffdf47bb9bc1a9fe569083873103291aad62024764"
+        "components": "2a27deae0386d5899a82c633c1ef239a7839c8451d80f0b8d6271d6aadb2857d",
+        "rgb": "not libjpeg's"
+      },
+      "19x11": {
+        "components": "d90fe0e98807c1913d6c2acf7f19ce0df0cb00b25be149d15c3df8246a5d9277",
+        "rgb": "not libjpeg's"
+      },
+      "10x6": {
+        "components": "a6eb84c22163af5e3609314232a96d4b1f96f7ac1a0caba1abfec097e8b2af3c",
+        "rgb": "not libjpeg's"
+      },
+      "5x3": {
+        "components": "69fc1dabe0da286dd06629ac3a1ea795b8f8a843100a96067c44cdcb0d740578",
+        "rgb": "not libjpeg's"
       },
       "56x32": {
         "components": "99679ba0510baef76bdf79c8da174eb6e4603f9972b7975a40106c2236f1ad39",
@@ -200,8 +382,16 @@
         "rgb": "b8e83691f381f4ea17317b930c1c65aea9349ed3875446bc31ce0727e44085d0"
       },
       "16x8": {
-        "components": "72cffc3e69b3cd86a854e03b09823ebf6bc24500094f87d5985c72c636732fb1",
-        "rgb": "87834ec520eb516c0ea8b9a99c0ceae03db18eaa4342e272fed86a1ec24ea347"
+        "components": "7cfc6f55d57f30916b14c2839ab38dad3c6987addd7bf3765a1128e52ecc3643",
+        "rgb": "5bb282a1fca9354675e4bdd2bd7a8db1b647dfb710113ab6a5b2e7685bb06c79"
+      },
+      "8x4": {
+        "components": "3811aa6fd99becb4d3925039e92b055667c141ef296310ce9789b10fcb432fb8",
+        "rgb": "662ca56ee835fa885693c4abe4d29ded59f9062b6a5391f65a30c2bf95eca941"
+      },
+      "4x2": {
+        "components": "a6589486d31e1e41ed71dfb83915185ff557248384c99bfd8c15168aba62ed9d",
+        "rgb": "23dd67d874ea21c23a771ca16bbb192c623c7b6e79612e25d99e1fa0e565af13"
       },
       "48x24": {
         "components": "491c579eb9505d2bd79c04539f5a89d305b53e3f9ae4ec5e7b70cd0cc6bcd39a",
@@ -214,8 +404,16 @@
         "rgb": "ddddd87a9398fc0843feb1ce4165a800dd91b918421b404e5ecf09a604e73842"
       },
       "16x8": {
-        "components": "878dd0a431589b55fdda1782617fef092c9be97e0d47a0fe79ac7f47acaad349",
-        "rgb": "85048fe9e4b09a28c2f24ce6d4a96cf5e240d56353d3fd9b87a4248b80435148"
+        "components": "9755f8981f0492aa00716d4e996d04e75d5967ff9bd785595f216cf106b64540",
+        "rgb": "81475a3378bd630c0124beab5000a826ea45a85b17b37ebef722098779791530"
+      },
+      "8x4": {
+        "components": "09925fabab9ade060acdd4d3463ef8350262d0187dba8e88cf79511428c78e50",
+        "rgb": "0d0b4969e3f08f1781163c8c9bccec90836751d7558d9d95f2bd69d295e56bc1"
+      },
+      "4x2": {
+        "components": "eeda2508ab81a2d14184f881d81a2effa4fb8641b0070b66169cc773c0ec8229",
+        "rgb": "93285ae163e095aac424550fe2666c386502b5028c36ebb99d53d5f7b41010a0"
       },
       "48x24": {
         "components": "9f6024451c7d7b282ced474a55bb0b1264a2ef18377f57ab1d39b798932ede73",
@@ -228,8 +426,20 @@
         "rgb": "bd3f029b32b820fb59e7868cfc0431a6b7f3412877349b72bd6afb1a38acd312"
       },
       "18x10": {
-        "components": "875131b3054edda2ada0c22dd47e5626d80ca7f1c2697a9670dfb53141ff24b6",
-        "rgb": "022e34abc80903b6f4e1548edd2cc7b2212667cfb443c399a1994c81edf57db1"
+        "components": "e0dfe6e46c5726666c815bbe003a92a87c38358d06ed39075a12f822b7d64d66",
+        "rgb": "f86a0c21209e40a8147a8258a5caa20beb42560f36339d6cab3340eccc03558d"
+      },
+      "19x11": {
+        "components": "d0c6f81c0968e654224e5315aa2d3d278a381603e842b78261b80746deea6c35",
+        "rgb": "3e2be353b34c7d728546224bc36c3b386e6fe90c3d038badd39b6429188e5028"
+      },
+      "10x6": {
+        "components": "100d1d64bd0d311950af5dab3af7e79270d035088147e44c973aa9a60e0783fc",
+        "rgb": "71f787eebf5bde95a06c1b567e6e2214064ed69863e5ea665b7802e5f7a58f76"
+      },
+      "5x3": {
+        "components": "fba1a2f2987d30935a48955040cf043108c123cfdb162d46610626e6ea2355dc",
+        "rgb": "da79e204b2ac7255df74653ac908eb404a9655e9b209320db156bc3508ed47ba"
       },
       "56x32": {
         "components": "06e3a71957dbdeab591ffcef25f031e35a3b15df494dff48c2922ecd0a97037c",
@@ -242,8 +452,20 @@
         "rgb": "fdafacec5e5467528ac5ecebeda730000895ef50e0b4803a013db0fee2240e7c"
       },
       "18x10": {
-        "components": "2c7430f6ae82ec9b44ee05fe3f1cf9246367ee90f725790301037cf22be71102",
-        "rgb": "5d9749e329e4e0b9a84f0a8e7beaf2570308cc02303bff15312f72808f6477d8"
+        "components": "3907bcab8c879bd9ef9dec7ab86ac51aa6d97dc44e519ba9a66fd0279a3bbd0c",
+        "rgb": "2d3e011ebd8206b2bcaf15214a10879e571b9faf6aa51e1c037b2248b5f4462c"
+      },
+      "19x11": {
+        "components": "b4aa1434c6cfe61fd3795992892a5687754cc2ccd3d2caad52c323c848d06f87",
+        "rgb": "b86a7072eeeffd7128147596b3a9f463279751d126bacfee793e971c12d8ccfd"
+      },
+      "10x6": {
+        "components": "753e54b0778425ff12f4242e2c787487f2dd8215abb0dd57c94649585d3d10b3",
+        "rgb": "0dad7cda07f096998a804d3bded566258041226f8170424eac4a8a8ba3f43028"
+      },
+      "5x3": {
+        "components": "83c724e3211e2b86f64df1be844958493034b22582b888bd78fbb282a9ff5ea4",
+        "rgb": "526eff90c318fa75111809d89e601e89dbeb443c8e184a7b8436d142ddbc605a"
       },
       "56x32": {
         "components": "73fa44ea5c474e466795ea6e707937fba1391cf973f38d0aea555aeab8e6f423",
@@ -256,8 +478,20 @@
         "rgb": "18af548308a07e4499ce8c4914de808cab4c886cf2c26df563a7d0d86596cbb1"
       },
       "18x10": {
-        "components": "24c4d49bc761c9941a4364846d45ae87f710022d587392c027574e631146c0cc",
-        "rgb": "e91daade04ed84ecf9d8d81062b7fd20693490875d3ae7208cb85bd15312e870"
+        "components": "6759d496d404dcce6873e1c4c8ca2f8b8ae8d2a982b463266fc6df2cb186a172",
+        "rgb": "ef0dfef3a39b8eb94b4a8efd3811861154f283458c0f206267bb0f72b9c0be4a"
+      },
+      "19x11": {
+        "components": "5a4f3c61d0994f6046027c0dc24d92d07d153e71df9d55b2c75361cd6d1ab16a",
+        "rgb": "7e07b9bf958ca8f2ea07fa32689db338afde91d96849ba16fc2c6f040f7a3648"
+      },
+      "10x6": {
+        "components": "7018c264e8b98fe12a465910b7503432e427061374480d3a89fd362c5d13d076",
+        "rgb": "3939b406ae94faad02783d913eabc618dafdc1ef146c47ed4a3e9ca6965db0ff"
+      },
+      "5x3": {
+        "components": "f7830d61ecb3baf4c25acaccdd394e6f48d122bc37147cff8ff99bda6755785c",
+        "rgb": "09e04e34121797fec005f550a9dd4164c0ed866beee36ee46d76721f6bc8ecc4"
       },
       "56x32": {
         "components": "7c013b5bed55ee6efe810bc138cee7f36b2f62124d80aa696b2acdd40e7ec456",
@@ -270,8 +504,20 @@
         "rgb": "d9389c06446fd0e21258d740dfe43d57e08cc90a3a14cf0c346c641ae103c333"
       },
       "18x10": {
-        "components": "4a08f5506027c9ece96462c18dde5ac03f9e8b35a59e91e131c50dc0650cc6c4",
-        "rgb": "a5e050150bf5c7a0cdbf81c95572adc61740045b8a1d637d176578e88821fb55"
+        "components": "945c02d6f440162191d74c67dcc5a9d3e7d07d6259522920b9a41d93f06cbf06",
+        "rgb": "not libjpeg's"
+      },
+      "19x11": {
+        "components": "1874fda08c7f317894400364be0e9d78bdffe68e188b4d8557eb105c2253d9e2",
+        "rgb": "not libjpeg's"
+      },
+      "10x6": {
+        "components": "1f2cb53bb11ee7c95ece67a59b8bc0f82788c6e7b2d224df52539788ee031eb2",
+        "rgb": "not libjpeg's"
+      },
+      "5x3": {
+        "components": "604a1e2ed7eea2e72a429d4b9411041fe95a39c158269f5e872d4e0b6e281f7b",
+        "rgb": "not libjpeg's"
       },
       "56x32": {
         "components": "5cf2267c00377b0b1348d5c95e7048d43a0d8201a7d665bf7dd5c1eb57ea0074",

@@ -89,7 +89,7 @@ export const enum IntLines {
 
 /** libjpeg's post-IDCT range limit, indexed by `value & 1023` where `value` is the sample less 128: 0..127 give
  *  128..255, 128..511 give 255, 512..895 give 0, 896..1023 give 0..127. */
-const RANGE_LIMIT = Uint8Array.from({ length: 1024 }, (_, t) => {
+export const RANGE_LIMIT = Uint8Array.from({ length: 1024 }, (_, t) => {
   if (t < 128) return 128 + t;
   if (t < 512) return 255;
   if (t < 896) return 0;

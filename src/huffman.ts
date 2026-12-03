@@ -97,18 +97,28 @@ export function peekCoefficient(reader: EntropyReader, table: HuffmanTable): num
   return table.coefficient[reader.peek16() >> Lookup.PEEK_SHIFT]!;
 }
 
-/** The next symbol of the coded data. Refused when no code of the table matches within 16 bits. */
-export function decodeHuffmanSymbol(reader: EntropyReader, table: HuffmanTable): number {
+/** The next symbol of the coded data. Refused when no code of the table matches within 16 bits; or, when
+ *  `onBadCode` is given, read as libjpeg reads it (`jpeg_huff_decode`, jdhuff.c): `onBadCode` is called, 17 bits are
+ *  passed, and the symbol is 0. */
+export function decodeHuffmanSymbol(reader: EntropyReader, table: HuffmanTable, onBadCode?: () => void): number {
   const bits = reader.peek16();
   const entry = table.lookup[bits >> Lookup.PEEK_SHIFT]!;
-  if (entry === 0) return decodeLongCode(reader, table, bits);
+  if (entry === 0) return decodeLongCode(reader, table, bits, onBadCode);
   reader.skip(entry >> 8);
   return entry & 0xff;
 }
 
+/** The bits libjpeg has read when it finds that they are no code of a table: one more than the longest code. */
+export const BAD_CODE_BITS = 17;
+
 /** The symbol of a code longer than `Lookup.BITS` bits, `bits` being the next 16 bits of the coded data. */
-function decodeLongCode(reader: EntropyReader, table: HuffmanTable, bits: number): number {
+function decodeLongCode(reader: EntropyReader, table: HuffmanTable, bits: number, onBadCode?: () => void): number {
   const entry = longCodeOf(table, bits);
+  if (entry === 0 && onBadCode !== undefined) {
+    onBadCode();
+    reader.receive(BAD_CODE_BITS);
+    return 0;
+  }
   // No code: a marker within the 16 bits is refused first, one of its bits was needed to tell the code invalid.
   reader.skip(entry === 0 ? 16 : entry >> 8);
   if (entry === 0) throw new JpegDataError("invalid-huffman-code");

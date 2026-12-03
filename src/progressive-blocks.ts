@@ -7,22 +7,27 @@
  *  - the end-of-band run starts again at each restart interval, the AC refinement's state does not, and its zero-run
  *    count starts again at each block;
  *  - an AC refinement symbol whose size is neither 0 nor 1 is refused.
+ *  For the tolerant reading (`lenient-scan.ts`), which hands a `DamageReport`, a damaged stream is read as libjpeg
+ *  reads it (jdphuff.c), and what it holds reported: bits that are no code count as a symbol 0; a coefficient whose index is past
+ *  63 is written at index 63; and an AC refinement is libjpeg's own (`acRefineBlocksAsLibjpeg`), whose rules on a
+ *  damaged stream are not jpeg-js's.
  *  NOT here: the order of the blocks and the restarts (`scan-loop.ts`). */
 
 import type { EntropyReader } from "./entropy-reader";
 import { JpegDataError } from "./errors";
 import { decodeHuffmanSymbol, peekCoefficient } from "./huffman";
 import type { BlockDecoder, ScanMember } from "./scan-loop";
+import type { DamageReport } from "./sequential-block";
 import { ZIGZAG_TO_NATURAL } from "./zigzag";
 
 /** DC first scan: the difference, shifted left by `Al`, added to the member's prediction. */
-export function dcFirstBlocks(memberCount: number, al: number): BlockDecoder {
+export function dcFirstBlocks(memberCount: number, al: number, damage?: DamageReport): BlockDecoder {
   // 32 bits hold a prediction: only its 16 low bits are ever stored.
   const predictors = new Int32Array(memberCount);
   return {
     startInterval: () => predictors.fill(0),
     decode(reader: EntropyReader, member: ScanMember, offset: number, index: number): void {
-      const size = decodeHuffmanSymbol(reader, member.dc!);
+      const size = decodeHuffmanSymbol(reader, member.dc!, damage?.badCode);
       const diff = size === 0 ? 0 : reader.receiveAndExtend(size) << al;
       predictors[index]! += diff;
       member.band[offset] = predictors[index]!;
@@ -41,7 +46,7 @@ export function dcRefineBlocks(al: number): BlockDecoder {
 }
 
 /** AC first scan over zigzag indexes `ss..se`: values times 2^Al, runs of zeros, end-of-band runs. */
-export function acFirstBlocks(ss: number, se: number, al: number): BlockDecoder {
+export function acFirstBlocks(ss: number, se: number, al: number, damage?: DamageReport): BlockDecoder {
   let endOfBandRun = 0;
   return {
     startInterval: () => (endOfBandRun = 0),
@@ -63,11 +68,15 @@ export function acFirstBlocks(ss: number, se: number, al: number): BlockDecoder 
           if (k < 64) {
             band[offset + ZIGZAG_TO_NATURAL[k]!] = (whole >> 8) * (1 << al);
             if (extent !== undefined && extent[offset >> 6]! < k) extent[offset >> 6] = k;
+          } else if (damage !== undefined) {
+            damage.overrun();
+            band[offset + 63] = (whole >> 8) * (1 << al);
+            if (extent !== undefined) extent[offset >> 6] = 63;
           }
           k += 1;
           continue;
         }
-        const symbol = decodeHuffmanSymbol(reader, table);
+        const symbol = decodeHuffmanSymbol(reader, table, damage?.badCode);
         const size = symbol & 15;
         const run = symbol >> 4;
         if (size === 0) {
@@ -84,9 +93,73 @@ export function acFirstBlocks(ss: number, se: number, al: number): BlockDecoder 
         if (k < 64) {
           band[offset + ZIGZAG_TO_NATURAL[k]!] = value;
           if (extent !== undefined && extent[offset >> 6]! < k) extent[offset >> 6] = k;
+        } else if (damage !== undefined) {
+          damage.overrun();
+          band[offset + 63] = value;
+          if (extent !== undefined) extent[offset >> 6] = 63;
         }
         k += 1;
       }
+    },
+  };
+}
+
+/** AC refinement scan as libjpeg reads it (`decode_mcu_AC_refine`, jdphuff.c), for the tolerant reading. On a sound
+ *  stream it gives what `acRefineBlocks` gives; on a damaged one, libjpeg's coefficients: a symbol whose size is
+ *  neither 0 nor 1 is reported as no code and places a coefficient all the same; a correction bit changes nothing in a
+ *  coefficient that already holds it; a new coefficient whose run of zeros passes the end of the band is written
+ *  just after the band (at index 63 past it); and a run does not carry into the next block. */
+export function acRefineBlocksAsLibjpeg(ss: number, end: number, al: number, damage: DamageReport): BlockDecoder {
+  // libjpeg stops on a band that ends past the block: here it ends with the block.
+  const se = Math.min(end, 63);
+  let endOfBandRun = 0;
+  const plus = 1 << al;
+  const minus = -1 << al;
+  /** The correction bit of a coefficient that is not zero. */
+  const correct = (reader: EntropyReader, band: Int16Array, position: number, value: number): void => {
+    if (reader.readBit() !== 0 && (value & plus) === 0) band[position] = value + (value >= 0 ? plus : minus);
+  };
+  return {
+    startInterval: () => (endOfBandRun = 0),
+    decode(reader: EntropyReader, member: ScanMember, offset: number): void {
+      const band = member.band;
+      const extent = member.extent;
+      const table = member.ac!;
+      let k = ss;
+      if (endOfBandRun === 0) {
+        for (; k <= se; k += 1) {
+          const symbol = decodeHuffmanSymbol(reader, table, damage.badCode);
+          let run = symbol >> 4;
+          let placed = 0;
+          if ((symbol & 15) !== 0) {
+            if ((symbol & 15) !== 1) damage.badCode();
+            placed = reader.readBit() !== 0 ? plus : minus;
+          } else if (run !== 15) {
+            endOfBandRun = (1 << run) + reader.receive(run);
+            break;
+          }
+          // Past the coefficients already there, each with its correction bit, and `run` zeros.
+          for (; k <= se; k += 1) {
+            const position = offset + ZIGZAG_TO_NATURAL[k]!;
+            const value = band[position]!;
+            if (value !== 0) correct(reader, band, position, value);
+            else if (--run < 0) break;
+          }
+          if (placed !== 0) {
+            if (k > 63) damage.overrun();
+            const index = k < 64 ? k : 63;
+            band[offset + ZIGZAG_TO_NATURAL[index]!] = placed;
+            if (extent !== undefined && extent[offset >> 6]! < index) extent[offset >> 6] = index;
+          }
+        }
+      }
+      if (endOfBandRun === 0) return;
+      for (; k <= se; k += 1) {
+        const position = offset + ZIGZAG_TO_NATURAL[k]!;
+        const value = band[position]!;
+        if (value !== 0) correct(reader, band, position, value);
+      }
+      endOfBandRun -= 1;
     },
   };
 }
