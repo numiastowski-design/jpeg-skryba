@@ -1,11 +1,12 @@
 {
   "name": "jpeg-skryba",
-  "version": "0.2.0",
-  "description": "Decodes baseline and progressive JPEG to raw components, rendered like libjpeg-turbo, in plain TypeScript with no dependency.",
+  "version": "0.5.0",
+  "description": "Decodes baseline and progressive JPEG, rendered like libjpeg-turbo, converts its colours and encodes baseline JPEG, in plain TypeScript with no dependency.",
   "keywords": [
     "jpeg",
     "jpg",
     "decoder",
+    "encoder",
     "progressive-jpeg",
     "libjpeg-turbo",
     "image"
