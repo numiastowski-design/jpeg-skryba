@@ -9,6 +9,11 @@
  *  sample at its place among the interleaved ones (a sixth of a decode was spent copying them there, measured).
  *  An output pixel may be wider than its components (`step`) and its rows converted where they lie as soon as they
  *  are complete (`convert`): the RGB or RGBA of a picture, with no buffer of components beside it.
+ *  Tried and dropped (03/12/2026, branch `platitude`): filling the flat units of a picture (an MCU whose blocks hold
+ *  their first coefficient only) with their colour, neither transformed, upsampled nor converted. Bytes unchanged
+ *  (1572 outputs on 262 files) and 0.90 of the time to RGBA over 260 JPEGs, 0.68 over 30 mostly flat ones; but on 8
+ *  real documents where the decode weighs up to 71 % of the reading, the gap was −2.4 % to +2.5 %, inside the noise,
+ *  for 1 200 lines of code. Not taken.
  *  NOT here: the conversion itself (`colour-rows.ts`), the decoding of the coefficients (`scan-loop.ts`, `progressive-picture.ts`), the resampling rule (`resample.ts`). */
 
 import { SHAPE_UNKNOWN } from "./block-shape";
